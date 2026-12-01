@@ -1,6 +1,6 @@
 import { api } from '../core/api.js';
 import { acaoAdmin } from '../core/dom.js';
-import { dataAviso, esc, escAttr, ico } from '../core/ui.js';
+import { dataAviso, esc, escAttr, ico, textoFormatado } from '../core/ui.js';
 
 // Categorias de comunicado: rótulo + cor do color-coding (herdado do 1c).
 // A categoria vem do banco; o fallback 'geral' cobre registros antigos.
@@ -18,11 +18,29 @@ const podeGerir = (a, ctx) => ctx.admin || (ctx.gestor && a.createdBy === ctx.us
 
 const tamanhoLegivel = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} kB`);
 
-function chipsAnexos(a) {
-  if (!a.anexos?.length) return '';
-  return `<div class="anexos">${a.anexos
+// Anexos de imagem aparecem no próprio comunicado (o cartaz da confraternização
+// é visto, não baixado); os demais viram chips de download.
+const EXT_IMAGEM = /\.(png|jpe?g|gif)$/i;
+const ehImagem = (x) => EXT_IMAGEM.test(x.nome);
+const urlAnexo = (a, x) => `/api/avisos/${a.id}/anexos/${x.id}/download`;
+
+function imagensAnexas(a) {
+  const imgs = (a.anexos ?? []).filter(ehImagem);
+  if (!imgs.length) return '';
+  return `<div class="aviso-imagens">${imgs
     .map(
-      (x) => `<a class="anexo-chip" href="/api/avisos/${a.id}/anexos/${x.id}/download" title="${escAttr(x.nome)}">
+      (x) => `<a href="${urlAnexo(a, x)}" target="_blank" rel="noopener" title="${escAttr(x.nome)}">
+        <img src="${urlAnexo(a, x)}" alt="${escAttr(x.nome)}" loading="lazy" /></a>`,
+    )
+    .join('')}</div>`;
+}
+
+function chipsAnexos(a) {
+  const arquivos = (a.anexos ?? []).filter((x) => !ehImagem(x));
+  if (!arquivos.length) return '';
+  return `<div class="anexos">${arquivos
+    .map(
+      (x) => `<a class="anexo-chip" href="${urlAnexo(a, x)}" title="${escAttr(x.nome)}">
         ${ico('attach_file', { size: 15 })}<span class="n">${esc(x.nome)}</span><span class="t">${tamanhoLegivel(x.tamanho)}</span>
       </a>`,
     )
@@ -46,7 +64,8 @@ function cardComunicado(a, ctx) {
           <span class="aviso-date">${esc(dataAviso(a.createdAt))}</span>
         </div>
         <h3>${esc(a.title)}</h3>
-        <p>${esc(a.body)}</p>
+        <div class="aviso-texto">${textoFormatado(a.body)}</div>
+        ${imagensAnexas(a)}
         ${chipsAnexos(a)}
         <small>${esc(a.autor || 'Administrador do Sistema')}</small>
       </div>
@@ -139,19 +158,20 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
           <label>Conteúdo</label>
           <div class="editor">
             <div class="editor-toolbar">
-              <button class="tb" type="button">${ico('format_bold', { size: 19 })}</button>
-              <button class="tb" type="button">${ico('format_italic', { size: 19 })}</button>
+              <button class="tb" type="button" data-acao="negrito" title="Negrito">${ico('format_bold', { size: 19 })}</button>
+              <button class="tb" type="button" data-acao="italico" title="Itálico">${ico('format_italic', { size: 19 })}</button>
               <span class="sep"></span>
-              <button class="tb" type="button">${ico('format_list_bulleted', { size: 19 })}</button>
-              <button class="tb" type="button">${ico('format_list_numbered', { size: 19 })}</button>
+              <button class="tb" type="button" data-acao="lista" title="Lista">${ico('format_list_bulleted', { size: 19 })}</button>
+              <button class="tb" type="button" data-acao="numerada" title="Lista numerada">${ico('format_list_numbered', { size: 19 })}</button>
               <span class="sep"></span>
-              <button class="tb" type="button">${ico('link', { size: 19 })}</button>
-              <button class="tb" type="button">${ico('image', { size: 19 })}</button>
+              <button class="tb" type="button" data-acao="link" title="Inserir link">${ico('link', { size: 19 })}</button>
+              <button class="tb" type="button" data-acao="imagem" title="Adicionar imagem (aparece no comunicado)">${ico('image', { size: 19 })}</button>
             </div>
-            <textarea id="c-conteudo" placeholder="Escreva o comunicado para os servidores…">${
+            <textarea id="c-conteudo" placeholder="Escreva o comunicado para os servidores… (opcional se houver imagem)">${
               editar ? esc(editar.body) : ''
             }</textarea>
           </div>
+          <div class="hint">**negrito**, *itálico*, linhas com "- " viram lista, [texto](https://endereço) vira link. Imagens anexadas aparecem no comunicado.</div>
         </div>
         <div class="field">
           <label>Anexos</label>
@@ -159,6 +179,7 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
           <button type="button" class="btn btn-ghost btn-sm add-arquivo">${ico('attach_file', { size: 16 })} Adicionar arquivo</button>
           <input type="file" id="c-arquivo" multiple style="display:none"
             accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.png,.jpg,.jpeg,.gif,.zip" />
+          <input type="file" id="c-imagem" multiple style="display:none" accept=".png,.jpg,.jpeg,.gif" />
           <div class="hint" style="margin-top:6px">PDF, Office, imagens ou ZIP — até 10 MB por arquivo</div>
         </div>
       </div>
@@ -197,7 +218,7 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
     </div>
 
     <div class="form-actions">
-      <div class="spacer">${edicao ? 'Alterações substituem o comunicado atual' : 'Rascunho salvo automaticamente'}</div>
+      <div class="spacer">${edicao ? 'Alterações substituem o comunicado atual' : ''}</div>
       <button class="btn btn-ghost cancelar">Cancelar</button>
       <button class="btn btn-primary publicar">${ico('send', { size: 18 })} ${edicao ? 'Salvar' : 'Publicar'}</button>
     </div>`;
@@ -245,11 +266,49 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
   }
   pintarAnexos();
   el.querySelector('.add-arquivo').addEventListener('click', () => inputArquivo.click());
-  inputArquivo.addEventListener('change', () => {
-    novosArquivos.push(...inputArquivo.files);
-    inputArquivo.value = '';
-    pintarAnexos();
-  });
+  const inputImagem = el.querySelector('#c-imagem');
+  for (const input of [inputArquivo, inputImagem]) {
+    input.addEventListener('change', () => {
+      novosArquivos.push(...input.files);
+      input.value = '';
+      pintarAnexos();
+    });
+  }
+
+  // ------------------------------------------------------------- barra
+  // Cada botão escreve a marcação no texto (ver textoFormatado em ui.js); a
+  // imagem vira anexo e aparece no comunicado publicado.
+  const conteudo = el.querySelector('#c-conteudo');
+  function envolver(antes, depois, exemplo) {
+    const { selectionStart: i, selectionEnd: f, value: v } = conteudo;
+    const sel = v.slice(i, f) || exemplo;
+    conteudo.setRangeText(antes + sel + depois, i, f, 'end');
+    conteudo.setSelectionRange(i + antes.length, i + antes.length + sel.length);
+    conteudo.focus();
+  }
+  function prefixarLinhas(prefixo) {
+    const v = conteudo.value;
+    const i = v.lastIndexOf('\n', conteudo.selectionStart - 1) + 1; // início da 1ª linha
+    const f = conteudo.selectionEnd;
+    const linhas = (v.slice(i, f) || 'item').split('\n');
+    conteudo.setRangeText(linhas.map((l, n) => prefixo(n) + l).join('\n'), i, f, 'end');
+    conteudo.focus();
+  }
+  const ACOES = {
+    negrito: () => envolver('**', '**', 'texto'),
+    italico: () => envolver('*', '*', 'texto'),
+    lista: () => prefixarLinhas(() => '- '),
+    numerada: () => prefixarLinhas((n) => `${n + 1}. `),
+    link: () => {
+      const url = prompt('Endereço do link (https://…):', 'https://');
+      if (!url || url === 'https://') return;
+      envolver('[', `](${url.trim()})`, 'texto do link');
+    },
+    imagem: () => inputImagem.click(),
+  };
+  el.querySelectorAll('.editor-toolbar [data-acao]').forEach((b) =>
+    b.addEventListener('click', () => ACOES[b.dataset.acao]()),
+  );
 
   const voltar = () => ctx.navegar(ctx.admin ? 'gerenciar-comunicados' : 'comunicados');
   el.querySelector('.ir-comunicados').addEventListener('click', voltar);
@@ -258,8 +317,8 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
   el.querySelector('.publicar').addEventListener('click', () => {
     const title = el.querySelector('#c-titulo').value.trim();
     const body = el.querySelector('#c-conteudo').value.trim();
-    if (!title || !body) {
-      alert('Preencha o título e o conteúdo.');
+    if (!title) {
+      alert('Preencha o título.');
       return;
     }
     acaoAdmin(ctx, async () => {

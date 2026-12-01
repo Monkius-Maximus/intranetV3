@@ -554,11 +554,35 @@ button {
   font-size: 16px;
   font-weight: 650;
 }
-.aviso-card p {
+.aviso-texto {
   margin: 0 0 9px;
   font-size: 14px;
   color: var(--muted);
   line-height: 1.5;
+}
+.aviso-texto p {
+  margin: 0 0 6px;
+}
+.aviso-texto ul,
+.aviso-texto ol {
+  margin: 0 0 6px;
+  padding-left: 22px;
+}
+.aviso-texto strong {
+  color: var(--text-2);
+}
+.aviso-imagens {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.aviso-imagens img {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
 }
 .aviso-card small {
   color: var(--muted-2);

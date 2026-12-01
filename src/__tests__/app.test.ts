@@ -379,6 +379,22 @@ describe('Avisos', () => {
     expect(semCategoria.body.categoria).toBe('geral');
   });
 
+  it('conteúdo é opcional: comunicado só com título (e imagem anexada) é aceito', async () => {
+    const token = await loginAdmin();
+    const r = await request(app)
+      .post('/api/avisos')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Confraternização de final de ano' });
+    expect(r.status).toBe(201);
+    expect(r.body.body).toBe('');
+    const anexo = await request(app)
+      .post(`/api/avisos/${r.body.id}/anexos`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('arquivo', Buffer.from([0xff, 0xd8, 0xff]), 'confra-2026.jpeg');
+    expect(anexo.status).toBe(201);
+    expect(anexo.body.anexos[0].nome).toBe('confra-2026.jpeg');
+  });
+
   it('PUT sem token é 401; id inexistente é 404', async () => {
     const semToken = await request(app).put('/api/avisos/1').send({ title: 'X' });
     expect(semToken.status).toBe(401);
@@ -557,6 +573,31 @@ describe('Setores editáveis', () => {
     expect(emDest.some((p: { name: string }) => p.name === 'Pessoa Móvel')).toBe(true); // pessoa migrou
     const setores = (await request(app).get('/api/setores')).body;
     expect(setores.some((s: { code: string }) => s.code === 'ORIG')).toBe(false); // origem excluída
+  });
+
+  it('núcleo dentro de setor-mãe (SECOGE/NSI): mãe precisa existir, sem ciclo, e protege a mãe', async () => {
+    const token = await loginAdmin();
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(app).post('/api/setores').set(auth).send({ code: 'MAE1' });
+    const filho = await request(app).post('/api/setores').set(auth).send({ code: 'NUC1', parent: 'MAE1' });
+    expect(filho.status).toBe(201);
+    expect(filho.body.parent).toBe('MAE1');
+
+    const semMae = await request(app).post('/api/setores').set(auth).send({ code: 'NUC2', parent: 'NAOEXISTE' });
+    expect(semMae.status).toBe(404);
+    expect(semMae.body.erro).toMatch(/NAOEXISTE não existe/);
+
+    const mae = (await request(app).get('/api/setores')).body.find((s: { code: string }) => s.code === 'MAE1');
+    const ciclo = await request(app).put(`/api/setores/${mae.id}`).set(auth).send({ parent: 'NUC1' });
+    expect(ciclo.status).toBe(409); // MAE1 dentro do próprio filho
+
+    const delMae = await request(app).delete(`/api/setores/${mae.id}`).set(auth);
+    expect(delMae.status).toBe(409); // ainda tem o núcleo NUC1
+    expect(delMae.body.erro).toMatch(/NUC1/);
+
+    const solto = await request(app).put(`/api/setores/${filho.body.id}`).set(auth).send({ parent: null });
+    expect(solto.status).toBe(200);
+    expect(solto.body.parent).toBeNull(); // virou setor de topo
   });
 
   it('mover para o mesmo setor é 422', async () => {

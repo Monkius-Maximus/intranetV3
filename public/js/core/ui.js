@@ -80,4 +80,49 @@ export function dataAviso(iso) {
   return `${d.getDate()} ${MESES_CURTOS[d.getMonth()]}`;
 }
 
+// ------------------------------------------------------ texto formatado
+// Formatação leve dos comunicados — a mesma que a barra do editor insere:
+//   **negrito**   *itálico*   [texto](https://link)
+//   linhas "- item" (lista) e "1. item" (lista numerada)
+// Segurança: TUDO é escapado primeiro; só então as marcações viram tags.
+// Links só para http(s), mailto ou caminhos do próprio site ("/…").
+const URL_SEGURA = /^(https?:\/\/|mailto:|\/)/i;
+
+function formatarLinha(s) {
+  return esc(s)
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, texto, url) =>
+      URL_SEGURA.test(url)
+        ? `<a href="${url.replace(/"/g, '&quot;')}" target="_blank" rel="noopener">${texto}</a>`
+        : m,
+    )
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+}
+
+export function textoFormatado(texto) {
+  let html = '';
+  let lista = null; // 'ul' | 'ol' enquanto uma lista estiver aberta
+  const fecharLista = () => {
+    if (lista) html += `</${lista}>`;
+    lista = null;
+  };
+  for (const linha of String(texto ?? '').split(/\r?\n/)) {
+    const item = /^\s*([-*]|\d+[.)])\s+(.*)$/.exec(linha);
+    if (item) {
+      const tipo = /\d/.test(item[1]) ? 'ol' : 'ul';
+      if (lista !== tipo) {
+        fecharLista();
+        html += `<${tipo}>`;
+        lista = tipo;
+      }
+      html += `<li>${formatarLinha(item[2])}</li>`;
+      continue;
+    }
+    fecharLista();
+    if (linha.trim()) html += `<p>${formatarLinha(linha)}</p>`;
+  }
+  fecharLista();
+  return html;
+}
+
 export { esc, escAttr };

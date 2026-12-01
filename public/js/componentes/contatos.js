@@ -16,6 +16,13 @@ const ordenarSetores = (lista) =>
     const ca = (a.parent || a.code).localeCompare(b.parent || b.code, 'pt');
     return ca !== 0 ? ca : (a.parent ? 1 : 0) - (b.parent ? 1 : 0) || a.code.localeCompare(b.code, 'pt');
   });
+// Campo de sigla aceita o caminho "MÃE/SIGLA" (ex.: "SECOGE/NSI"): a última
+// parte é a sigla do setor, a anterior é o setor-mãe. Sem "/", é um setor de topo.
+function lerCaminhoSetor(texto) {
+  const partes = texto.toUpperCase().split('/').map((s) => s.trim()).filter(Boolean);
+  return { code: partes.at(-1) ?? '', parent: partes.at(-2) ?? null };
+}
+const caminhoSetor = (d) => (d.parent ? `${d.parent}/${d.code}` : d.code);
 // Setores de uma pessoa (com retrocompatibilidade para o campo antigo).
 const setoresDe = (p) => (p.setores && p.setores.length ? p.setores : p.departmentCode ? [p.departmentCode] : []);
 
@@ -298,7 +305,7 @@ export async function renderPessoas(el, ctx, { manage = false } = {}) {
         <div class="drawer-foot" style="flex-direction:column;align-items:stretch;gap:8px">
           <div class="lbl" style="font-size:12px;font-weight:600;color:var(--muted-2)">Novo setor</div>
           <div style="display:flex;gap:8px">
-            <input name="ns-code" placeholder="SIGLA" maxlength="20" style="width:110px;border:1px solid var(--field-border);border-radius:8px;padding:9px 10px;font-size:13px;text-transform:uppercase" />
+            <input name="ns-code" placeholder="SIGLA ou MÃE/SIGLA" title="Para um núcleo dentro de outro setor, use MÃE/SIGLA — ex.: SECOGE/NSI" maxlength="41" style="width:170px;border:1px solid var(--field-border);border-radius:8px;padding:9px 10px;font-size:13px;text-transform:uppercase" />
             <input name="ns-name" placeholder="Nome (opcional)" maxlength="255" style="flex:1;border:1px solid var(--field-border);border-radius:8px;padding:9px 10px;font-size:13px" />
             <button class="btn btn-primary btn-sm criar-setor">${ico('add', { size: 16 })} Criar</button>
           </div>
@@ -366,13 +373,13 @@ export async function renderPessoas(el, ctx, { manage = false } = {}) {
           const s = setores.find((x) => String(x.id) === b.dataset.id);
           const row = lista.querySelector(`.setor-row[data-id="${s.id}"]`);
           row.innerHTML = `
-            <input name="e-code" value="${escAttr(s.code)}" maxlength="20" style="width:100px;border:1px solid var(--field-border);border-radius:8px;padding:8px 9px;font-size:13px;text-transform:uppercase" />
+            <input name="e-code" value="${escAttr(caminhoSetor(s))}" title="MÃE/SIGLA para um núcleo; só SIGLA para um setor de topo" maxlength="41" style="width:150px;border:1px solid var(--field-border);border-radius:8px;padding:8px 9px;font-size:13px;text-transform:uppercase" />
             <input name="e-name" value="${escAttr(s.name === s.code ? '' : s.name)}" placeholder="Nome (opcional)" maxlength="255" style="flex:1;border:1px solid var(--field-border);border-radius:8px;padding:8px 9px;font-size:13px" />
             <button class="row-btn ok" title="Salvar">${ico('check', { size: 18 })}</button>
             <button class="row-btn cancel" title="Cancelar">${ico('close', { size: 18 })}</button>`;
           row.querySelector('.cancel').addEventListener('click', pintar);
           row.querySelector('.ok').addEventListener('click', () => {
-            const code = row.querySelector('[name=e-code]').value.trim().toUpperCase();
+            const { code, parent } = lerCaminhoSetor(row.querySelector('[name=e-code]').value);
             const name = row.querySelector('[name=e-name]').value.trim();
             // O nome é opcional (siglas-only); a sigla não. Sem sigla, DIZ o
             // motivo: um salvar que não faz nada e não explica é o pior dos
@@ -382,7 +389,7 @@ export async function renderPessoas(el, ctx, { manage = false } = {}) {
               return;
             }
             acaoAdmin(ctx, async () => {
-              await api(`/setores/${s.id}`, { method: 'PUT', body: JSON.stringify({ code, name: name || code }) });
+              await api(`/setores/${s.id}`, { method: 'PUT', body: JSON.stringify({ code, parent, name: name || code }) });
               mudou = true;
               await carregarTudoLocal();
               await pintar();
@@ -453,14 +460,14 @@ export async function renderPessoas(el, ctx, { manage = false } = {}) {
     }
 
     ov.querySelector('.criar-setor').addEventListener('click', () => {
-      const code = ov.querySelector('[name=ns-code]').value.trim().toUpperCase();
+      const { code, parent } = lerCaminhoSetor(ov.querySelector('[name=ns-code]').value);
       const name = ov.querySelector('[name=ns-name]').value.trim();
       if (!code) {
         alert('Informe a sigla.');
         return;
       }
       acaoAdmin(ctx, async () => {
-        await api('/setores', { method: 'POST', body: JSON.stringify({ code, name: name || code }) });
+        await api('/setores', { method: 'POST', body: JSON.stringify({ code, parent, name: name || code }) });
         ov.querySelector('[name=ns-code]').value = '';
         ov.querySelector('[name=ns-name]').value = '';
         mudou = true;

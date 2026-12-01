@@ -121,6 +121,19 @@ export class RepositorioJson implements Repositorio {
     return this.gravar(this.doc);
   }
 
+  // Setor-mãe (SECOGE em "SECOGE/NSI"): precisa existir e não pode ser o
+  // próprio setor nem um descendente dele (senão a árvore vira um ciclo).
+  // `atual` é a sigla de hoje do setor editado (pode estar sendo renomeada).
+  private validarMae(code: string, parent: string | null, atual: string = code): void {
+    if (parent === null) return;
+    if (parent === code || parent === atual) throw new EmUso('um setor não pode estar dentro de si mesmo');
+    const porCodigo = new Map(this.doc.departamentos.map((d) => [d.code, d]));
+    if (!porCodigo.has(parent)) throw new NaoEncontrado(`setor-mãe ${parent} não existe — crie-o antes`);
+    for (let p: string | null | undefined = parent; p; p = porCodigo.get(p)?.parent) {
+      if (p === atual) throw new EmUso(`${parent} está dentro de ${atual} — isso criaria um ciclo`);
+    }
+  }
+
   private proximoId(colecao: string): number {
     this.doc.seq[colecao] = (this.doc.seq[colecao] ?? 0) + 1;
     return this.doc.seq[colecao];
@@ -198,6 +211,7 @@ export class RepositorioJson implements Repositorio {
       if (this.doc.departamentos.some((d) => d.code === dados.code)) {
         throw new JaExiste('já existe um setor com esta sigla');
       }
+      this.validarMae(dados.code, dados.parent ?? null);
       // Nome vazio/ausente => a própria sigla (siglas-only).
       const d: Departamento = { id: this.proximoId('departamentos'), ...dados, name: dados.name?.trim() || dados.code };
       this.doc.departamentos.push(d);
@@ -207,6 +221,7 @@ export class RepositorioJson implements Repositorio {
     atualizar: async (id, patch: PatchSetor) => {
       const d = this.doc.departamentos.find((x) => x.id === id);
       if (!d) throw new NaoEncontrado('setor não encontrado');
+      if ('parent' in patch) this.validarMae(patch.code ?? d.code, patch.parent ?? null, d.code);
       // Nome apagado => assume a sigla (a nova, se estiver sendo renomeada).
       if ('name' in patch && !(patch.name ?? '').trim()) {
         patch.name = patch.code ?? d.code;
@@ -251,6 +266,10 @@ export class RepositorioJson implements Repositorio {
       ).length;
       if (emUso > 0) {
         throw new EmUso(`o setor ${code} tem ${emUso} pessoa(s) — mova-as antes de excluir`);
+      }
+      const filhos = this.doc.departamentos.filter((d) => d.parent === code).map((d) => d.code);
+      if (filhos.length > 0) {
+        throw new EmUso(`o setor ${code} tem núcleo(s) dentro dele (${filhos.join(', ')}) — exclua ou mova-os antes`);
       }
       this.doc.departamentos.splice(i, 1);
       await this.persistir();
