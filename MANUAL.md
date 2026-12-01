@@ -72,8 +72,14 @@ conta) **vale imediatamente** — não é preciso reiniciar o serviço. As duas
 
 ```
 https://github.com/Monkius-Maximus/intranetV3
-branch: claude/redesign-ui-intranet
+branch de produção: main
 ```
+
+> **Produção = `main`.** Toda melhoria entra no `main` (por pull request) e o
+> servidor só faz `git pull` dele. Os branches `claude/...` são de trabalho:
+> o que estiver só neles **não chega** ao servidor — foi por isso que a
+> exportação de pessoas "não subiu" (ficou num branch que nunca foi juntado ao
+> que a VM puxava). Ver §5 para a troca única da VM para o `main`.
 
 > Confira sempre em qual branch está: `git branch --show-current`.
 > A raiz do projeto tem `package.json`, `src/`, `public/`, `deploy/` — se não
@@ -121,7 +127,7 @@ Para testar no seu notebook (Windows, WSL ou Linux):
 ```bash
 git clone https://github.com/Monkius-Maximus/intranetV3.git intranet
 cd intranet
-git checkout claude/redesign-ui-intranet
+git checkout main
 npm install
 ADMIN_EMAIL=admin@seplag.local ADMIN_PASSWORD='umaSenhaForte' npm start
 ```
@@ -147,6 +153,7 @@ Abra `http://localhost:3000`. O boot imprime também a URL de rede
 | `ADMIN_PASSWORD` | *(gerada e impressa)* | senha do 1º admin |
 | `JWT_SECRET` | *(gerado em `data/jwt-secret.key`)* | segredo dos tokens |
 | `INTRANET_DATA` | `./data` | diretório de dados |
+| `INTRANET_FUSO` | `America/Recife` | fuso das reservas de sala (agendas `.ics` importadas são convertidas para ele) |
 
 O primeiro admin só é criado **quando não existe nenhuma conta** — depois
 disso, contas são geridas pela tela e essas variáveis não têm mais efeito.
@@ -162,7 +169,7 @@ Na VM (com internet), como usuário com sudo:
 ```bash
 git clone https://github.com/Monkius-Maximus/intranetV3.git intranet
 cd intranet
-git checkout claude/redesign-ui-intranet
+git checkout main
 sudo bash deploy/instalar.sh              # porta 80
 # ou: sudo PORTA=3000 bash deploy/instalar.sh
 ```
@@ -211,9 +218,28 @@ instalador copia por cima de `/opt/intranet` **preservando o `data/`**
 
 ```bash
 cd ~/intranet                 # a pasta do clone
-git pull                      # traz o código novo do branch atual
+git branch --show-current     # tem que dizer "main" (senão, veja a troca abaixo)
+git pull                      # traz o código novo do branch ATUAL — só dele
 sudo bash deploy/instalar.sh  # copia, atualiza dependências e REINICIA o serviço
 ```
+
+### Troca única: VM que ainda está num branch `claude/...`
+
+A VM instalada em julho seguia `claude/redesign-ui-intranet`. Para passar a
+seguir o `main` (uma vez só — depois é o `git pull` de sempre):
+
+```bash
+cd ~/intranet
+git fetch origin
+git checkout main
+git pull
+sudo bash deploy/instalar.sh
+```
+
+Os dados (`/opt/intranet/data/`) não são tocados: pessoas, comunicados, contas
+e anexos continuam como estão, e o formato antigo do banco é adaptado sozinho
+no boot (ex.: quem estava em `SECOGE/NSI` passa a aparecer também no filtro do
+núcleo NSI).
 
 Conferir depois:
 
@@ -307,8 +333,17 @@ Nenhum login é necessário. Basta abrir a URL da intranet.
 ### Comunicados
 
 Lista completa, do mais recente ao mais antigo; fixados vêm primeiro. A cor da
-borda indica a categoria (Geral, TI, RH, Urgente). Comunicados podem trazer
-**anexos** — clique no chip do arquivo para baixar.
+borda indica a categoria (Geral, TI, RH, Urgente). **Imagens anexadas
+aparecem no próprio comunicado** (clique para ver em tamanho real); os demais
+anexos viram chips — clique para baixar.
+
+### Salas de reunião
+
+O quadro do dia: uma coluna por sala, **verde = livre**, **cinza = reservado**
+(com horário, título e responsável), e uma linha vermelha marcando a hora
+atual. "Dia anterior" / "Próximo dia" navegam; ao lado ficam os **próximos
+eventos** de todas as salas. A tela se atualiza sozinha a cada 30 segundos —
+serve de painel numa TV da recepção.
 
 ### Ramais
 
@@ -357,6 +392,13 @@ Cada linha tem três ações: **lápis** (editar), **pessoas** (mover/mesclar) e
 
 - **Criar**: informe a **sigla**; o nome é **opcional**. Deixando o nome em
   branco, o sistema trabalha só com a sigla (aparece "só sigla" na lista).
+- **Núcleo dentro de uma secretaria**: escreva `MÃE/SIGLA` no campo da sigla —
+  ex.: `SECOGE/NSI` cria o núcleo **NSI** dentro do **SECOGE**. Ao editar, o
+  campo mostra o caminho; apagar a parte `SECOGE/` transforma o núcleo em setor
+  de topo. A mãe precisa existir antes, e uma mãe com núcleos não pode ser
+  excluída. A sigla continua **única no sistema todo** (não dá para ter dois
+  `NSI` em secretarias diferentes). Pessoas com mais de um setor/cargo seguem
+  marcadas em **Outros setores**, como antes.
 - **Renomear a sigla atualiza automaticamente todas as pessoas do setor** — é a
   forma correta de reorganizar mantendo o pessoal.
 - **Mover/mesclar** (ícone de pessoas): manda **todas** as pessoas do setor para
@@ -367,11 +409,34 @@ Cada linha tem três ações: **lápis** (editar), **pessoas** (mover/mesclar) e
 
 ### Comunicados (Gerenciar comunicados)
 
-- **Novo comunicado**: título, conteúdo, **categoria** (define a cor do card),
+- **Novo comunicado**: título (obrigatório), conteúdo (**opcional** — um
+  comunicado pode ser só título + cartaz), **categoria** (define a cor do card),
   **Fixar no topo** e **anexos** ("Adicionar arquivo": PDF, Office, imagens ou
-  ZIP, até 10 MB cada).
+  ZIP, até 10 MB cada). Imagens (PNG, JPG, GIF) aparecem no comunicado.
+- **Barra do editor**: negrito, itálico, lista, lista numerada e link escrevem
+  uma marcação simples no texto — `**negrito**`, `*itálico*`, linhas começando
+  com `- ` ou `1. `, `[texto](https://endereço)` — que vira formatação ao
+  publicar. O botão de **imagem** escolhe uma imagem e a anexa.
 - **Editar** preserva o comunicado (mesma data); dá para remover anexos
   existentes e juntar novos. **Excluir** apaga também os arquivos anexados.
+
+### Salas de reunião (admin e gestor)
+
+- **Reserve uma sala** (ou clique num horário verde da coluna da sala): sala,
+  título, data, início, fim e responsável. Reserva que se sobrepõe a outra da
+  mesma sala é **recusada** e a mensagem diz quem ocupa o horário (encostar —
+  uma termina 10:00, outra começa 10:00 — pode).
+- Clique numa reserva para **editar** ou **cancelar**. O gestor mexe nas
+  próprias reservas; o admin, em todas.
+- **Gerenciar salas** (só admin): criar, renomear e excluir salas (excluir leva
+  junto as reservas dela). O ícone de **clipe** em cada sala **importa uma
+  agenda `.ics`** — no Google Agenda (no computador): menu da agenda da sala →
+  *Configurações e compartilhamento* → *Exportar agenda* baixa o `.ics` (já pela
+  tela *Importar e exportar* vem um .zip com um `.ics` por agenda). Cada evento vira uma
+  reserva daquela sala; reimportar o mesmo arquivo **não duplica**. Ficam de
+  fora, e o resumo diz quantos e por quê: eventos **recorrentes** (ainda não
+  suportados), já passados, cancelados, de vários dias e os que **conflitam**
+  com uma reserva existente (esses são listados pelo nome).
 
 ### Início (modo admin)
 
@@ -440,6 +505,7 @@ O gestor entra pelo mesmo login e vê o grupo **Gestão** no menu:
 | **Publicar comunicados** (com categoria e anexos) | Editar/excluir comunicados **de outros autores** |
 | Editar/excluir **os próprios comunicados** | Tiles, setores, eventos, links, contas, auditoria |
 | Exportar o diretório (`.xlsx`) | — |
+| Reservar salas; editar/cancelar **as próprias reservas** | Criar/excluir salas, importar agenda `.ics` |
 | Trocar a própria senha | — |
 
 Numa pessoa com vários setores, **basta o gestor administrar um deles** para
@@ -463,6 +529,8 @@ escreve nele, e a tela só exibe o que a API devolve.
 | Links / menu de navegação | card **Links úteis** · `/api/navegacao` | `grupos` + `itens` |
 | Tiles (atalhos do Início) | Início · `/api/tiles` | `tiles` |
 | Eventos (agenda) | Início · `/api/eventos` | `eventos` |
+| Salas de reunião | Salas de reunião · `/api/salas` | `salas` |
+| Reservas de sala | Salas de reunião · `/api/reservas` | `reservas` |
 | Contas de login | Contas de acesso · `/api/contas` | `usuarios` |
 | Trilha de auditoria (só leitura) | Auditoria · `/api/auditoria` | `auditoria` |
 
@@ -567,6 +635,8 @@ Leitura é pública; escrita exige token (`Authorization: Bearer …` obtido em
 | `/api/setores/:id/mover` | — | — | mover/mesclar pessoas |
 | `/api/tiles` | listar + `/opcoes` | — | CRUD + reordenar |
 | `/api/eventos` | listar | — | CRUD |
+| `/api/salas` | listar | — | CRUD; `/:id/importar` (agenda `.ics`) |
+| `/api/reservas` | listar (`?de=&ate=` AAAA-MM-DD) | criar; editar/excluir as próprias | tudo |
 | `/api/navegacao` | listar | — | CRUD grupos/itens |
 | `/api/contas` | — | — | CRUD + redefinir senha |
 | `/api/auditoria` | — | — | listar (`?limite=`) |
@@ -587,8 +657,11 @@ em `pessoas.csv` — os mesmos filtros da tela. Um conjunto inexistente devolve
 - **Sem push em tempo real**: quem está com a página aberta vê novidades ao
   navegar/recarregar (normal para portal interno).
 - **Sem notificação por e-mail** (depende de SMTP corporativo — futuro).
-- **Conteúdo dos comunicados é texto puro** (os botões de formatação do editor
-  são decorativos por enquanto).
+- **Formatação dos comunicados é leve**: negrito, itálico, listas e links. As
+  imagens aparecem abaixo do texto (não no meio dele).
+- **Reservas de sala**: eventos recorrentes de um `.ics` ainda não são
+  importados (aparecem no resumo como ignorados); uma reserva ocupa um único
+  dia.
 - **Contas e pessoas não são vinculadas**: uma conta não "aponta" para o
   registro da pessoa no diretório (planejado para a integração futura).
 - **Ícones**: a fonte embarcada é um *subconjunto* com os ícones usados. Um

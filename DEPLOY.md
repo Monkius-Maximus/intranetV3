@@ -8,7 +8,7 @@ rede corporativa (Wi-Fi e cabo).
 ## 0. VM Ubuntu com internet? Use o instalador (recomendado)
 
 ```bash
-git clone <repo> intranet && cd intranet && git checkout <branch>
+git clone <repo> intranet && cd intranet && git checkout main
 sudo bash deploy/instalar.sh          # porta 80; ou: sudo PORTA=3000 bash deploy/instalar.sh
 ```
 
@@ -75,7 +75,7 @@ Na máquina com internet (seu WSL):
 
 ```bash
 git clone <repo> intranet && cd intranet
-git checkout <branch>                # ex.: claude/redesign-ui-intranet
+git checkout main                    # produção = main
 npm ci --omit=dev                    # dependências de produção, reprodutíveis
 
 # Carregue as PESSOAS REAIS agora, para o banco viajar junto com o pacote.
