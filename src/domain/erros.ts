@@ -2,6 +2,10 @@
 export class NaoEncontrado extends Error {}
 export class JaExiste extends Error {}
 
+// Dado bem formado mas que viola uma regra do domínio (ex.: reserva que termina
+// antes de começar) — 422, como a validação de formato.
+export class Invalido extends Error {}
+
 // Registro referenciado por outros (ex.: setor com pessoas) — remoção bloqueada.
 export class EmUso extends Error {}
 

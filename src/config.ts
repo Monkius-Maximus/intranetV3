@@ -77,4 +77,7 @@ export const config = {
   adminEmail: process.env.ADMIN_EMAIL ?? 'admin@intranet.local',
   adminPassword: process.env.ADMIN_PASSWORD, // se ausente, gera e imprime uma vez
   bcryptCost: 12,
+  // Fuso das reservas de sala: horários importados de um .ics (em UTC ou em
+  // outro fuso) são convertidos para o relógio daqui.
+  fuso: process.env.INTRANET_FUSO ?? 'America/Recife',
 } as const;

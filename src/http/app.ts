@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { Repositorio } from '../data/repositorio';
-import { EmUso, FalhaDeGravacao, JaExiste, NaoEncontrado } from '../domain/erros';
+import { EmUso, FalhaDeGravacao, Invalido, JaExiste, NaoEncontrado } from '../domain/erros';
 import { montarAuditoria } from './auditoria';
 import { montarAuth } from './auth';
 import { montarAvisos } from './avisos';
@@ -13,6 +13,7 @@ import { montarTiles } from './tiles';
 import { montarHealth } from './health';
 import { montarNavegacao } from './navegacao';
 import { montarPessoas } from './pessoas';
+import { montarReservas, montarSalas } from './salas';
 import { montarSetores } from './setores';
 
 // Monta o app Express a partir de um repositório. Receber o repo por parâmetro
@@ -34,6 +35,8 @@ export function criarApp(repo: Repositorio): express.Express {
   app.use('/api/navegacao', montarNavegacao(repo));
   app.use('/api/tiles', montarTiles(repo));
   app.use('/api/eventos', montarEventos(repo));
+  app.use('/api/salas', montarSalas(repo));
+  app.use('/api/reservas', montarReservas(repo));
   app.use('/api/auditoria', montarAuditoria(repo));
   app.use('/api/exportar', montarExportar(repo));
 
@@ -48,6 +51,10 @@ export function criarApp(repo: Repositorio): express.Express {
     }
     if (err instanceof JaExiste || err instanceof EmUso) {
       res.status(409).json({ erro: err.message });
+      return;
+    }
+    if (err instanceof Invalido) {
+      res.status(422).json({ erro: err.message });
       return;
     }
     if (err instanceof FalhaDeGravacao) {

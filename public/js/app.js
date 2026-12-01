@@ -7,6 +7,7 @@ import { renderPessoas } from './componentes/contatos.js';
 import { renderAniversariantesPagina } from './componentes/aniversariantes.js';
 import { abrirTrocaDeSenha, renderContas } from './componentes/contas.js';
 import { renderAuditoria } from './componentes/auditoria.js';
+import { renderSalas } from './componentes/salas.js';
 
 const appEl = document.querySelector('#app');
 
@@ -122,6 +123,8 @@ function renderView(el, ctx) {
       return renderPessoas(el, ctx, { manage: false });
     case 'aniversariantes':
       return renderAniversariantesPagina(el, ctx);
+    case 'salas':
+      return renderSalas(el, ctx);
     case 'usuarios':
       return renderPessoas(el, ctx, { manage: true });
     case 'contas':

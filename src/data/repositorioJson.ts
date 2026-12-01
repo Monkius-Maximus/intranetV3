@@ -8,11 +8,14 @@ import type {
   RepoEventos,
   RepoNavegacao,
   RepoPessoas,
+  RepoReservas,
+  RepoSalas,
   RepoTiles,
   RepoUsuarios,
   Repositorio,
 } from './repositorio';
-import { EmUso, JaExiste, NaoEncontrado } from '../domain/erros';
+import { EmUso, Invalido, JaExiste, NaoEncontrado } from '../domain/erros';
+import { type DadosNovaSala, type PatchSala, type Reserva, type Sala, conflitoDe } from '../domain/sala';
 import { AUDITORIA_MAXIMO, type RegistroAuditoria } from '../domain/auditoria';
 import type { Anexo, Aviso, DadosNovoAviso, PatchAviso } from '../domain/aviso';
 import type { DadosNovoSetor, Departamento, PatchSetor } from '../domain/departamento';
@@ -38,6 +41,8 @@ interface Doc {
   usuarios: Usuario[];
   tiles: Tile[];
   eventos: Evento[];
+  salas: Sala[];
+  reservas: Reserva[];
   auditoria: RegistroAuditoria[];
   seq: Record<string, number>;
 }
@@ -52,6 +57,8 @@ function docVazio(): Doc {
     usuarios: [],
     tiles: [],
     eventos: [],
+    salas: [],
+    reservas: [],
     auditoria: [],
     seq: {},
   };
@@ -87,6 +94,8 @@ export class RepositorioJson implements Repositorio {
     // Bancos gravados por versões anteriores não têm as coleções/campos novos.
     this.doc.tiles ??= [];
     this.doc.eventos ??= [];
+    this.doc.salas ??= [];
+    this.doc.reservas ??= [];
     this.doc.auditoria ??= [];
     for (const a of this.doc.avisos) a.anexos ??= [];
     // Bancos anteriores ao multi-setor não têm pessoas[].setores: deriva do
@@ -354,6 +363,74 @@ export class RepositorioJson implements Repositorio {
       if (i < 0) throw new NaoEncontrado('evento não encontrado');
       this.doc.eventos.splice(i, 1);
       await this.persistir();
+    },
+  };
+
+  salas: RepoSalas = {
+    listar: async () => [...this.doc.salas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt', { numeric: true })),
+    criar: async (dados: DadosNovaSala) => {
+      const s: Sala = { id: this.proximoId('salas'), ...dados };
+      this.doc.salas.push(s);
+      await this.persistir();
+      return s;
+    },
+    atualizar: async (id, patch: PatchSala) => {
+      const s = this.doc.salas.find((x) => x.id === id);
+      if (!s) throw new NaoEncontrado('sala não encontrada');
+      Object.assign(s, patch);
+      await this.persistir();
+      return s;
+    },
+    remover: async (id) => {
+      const i = this.doc.salas.findIndex((x) => x.id === id);
+      if (i < 0) throw new NaoEncontrado('sala não encontrada');
+      this.doc.salas.splice(i, 1);
+      const antes = this.doc.reservas.length;
+      this.doc.reservas = this.doc.reservas.filter((r) => r.salaId !== id);
+      await this.persistir();
+      return antes - this.doc.reservas.length;
+    },
+  };
+
+  // Regras de uma reserva já mesclada (criação ou edição): sala existe, termina
+  // depois de começar e não se sobrepõe a outra reserva da mesma sala.
+  private validarReserva(r: Omit<Reserva, 'id'> & { id?: number }): void {
+    const sala = this.doc.salas.find((s) => s.id === r.salaId);
+    if (!sala) throw new NaoEncontrado('sala não encontrada');
+    if (r.fim <= r.inicio) throw new Invalido('o horário de fim deve ser depois do início');
+    const outra = conflitoDe(this.doc.reservas, r);
+    if (outra) {
+      throw new JaExiste(`${sala.nome} já está reservada das ${outra.inicio} às ${outra.fim} (${outra.titulo})`);
+    }
+  }
+
+  reservas: RepoReservas = {
+    listar: async (filtro = {}) =>
+      this.doc.reservas
+        .filter((r) => (!filtro.de || r.data >= filtro.de) && (!filtro.ate || r.data <= filtro.ate))
+        .sort((a, b) => a.data.localeCompare(b.data) || a.inicio.localeCompare(b.inicio)),
+    obter: async (id) => this.doc.reservas.find((r) => r.id === id),
+    criar: async (dados) => {
+      this.validarReserva(dados);
+      const r: Reserva = { id: this.proximoId('reservas'), ...dados };
+      this.doc.reservas.push(r);
+      await this.persistir();
+      return r;
+    },
+    atualizar: async (id, patch) => {
+      const r = this.doc.reservas.find((x) => x.id === id);
+      if (!r) throw new NaoEncontrado('reserva não encontrada');
+      this.validarReserva({ ...r, ...patch });
+      Object.assign(r, patch);
+      await this.persistir();
+      return r;
+    },
+    remover: async (id) => {
+      const i = this.doc.reservas.findIndex((x) => x.id === id);
+      if (i < 0) throw new NaoEncontrado('reserva não encontrada');
+      const [r] = this.doc.reservas.splice(i, 1);
+      await this.persistir();
+      return r;
     },
   };
 

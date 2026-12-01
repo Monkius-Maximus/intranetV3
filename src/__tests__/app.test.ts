@@ -645,6 +645,101 @@ describe('Eventos (agenda)', () => {
   });
 });
 
+describe('Salas de reunião', () => {
+  it('admin cria sala; reserva; sobreposição é 409; encostar não conflita; fim antes do início é 422', async () => {
+    const token = await loginAdmin();
+    const auth = { Authorization: `Bearer ${token}` };
+    const sala = await request(app).post('/api/salas').set(auth).send({ nome: 'Sala 1', descricao: '10 lugares' });
+    expect(sala.status).toBe(201);
+
+    const base = { salaId: sala.body.id, data: '2030-03-10' };
+    const a = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'Diretoria', inicio: '09:00', fim: '10:00' });
+    expect(a.status).toBe(201);
+    expect(a.body.criadoPor).toBeTypeOf('number');
+
+    const sobre = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'X', inicio: '09:30', fim: '11:00' });
+    expect(sobre.status).toBe(409);
+    expect(sobre.body.erro).toMatch(/Sala 1 já está reservada das 09:00 às 10:00/);
+
+    const encosta = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'Equipe', inicio: '10:00', fim: '11:00' });
+    expect(encosta.status).toBe(201);
+
+    const invertida = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'Y', inicio: '15:00', fim: '14:00' });
+    expect(invertida.status).toBe(422);
+
+    // editar para cima da outra também conflita
+    const mover = await request(app).put(`/api/reservas/${encosta.body.id}`).set(auth).send({ inicio: '09:45' });
+    expect(mover.status).toBe(409);
+
+    const dia = await request(app).get('/api/reservas?de=2030-03-10&ate=2030-03-10'); // leitura pública
+    expect(dia.status).toBe(200);
+    expect(dia.body.map((r: { titulo: string }) => r.titulo)).toEqual(['Diretoria', 'Equipe']);
+    expect((await request(app).get('/api/reservas?de=10/03/2030')).status).toBe(422);
+  });
+
+  it('sem token não reserva; gestor não mexe na reserva alheia; excluir a sala leva as reservas', async () => {
+    const token = await loginAdmin();
+    const auth = { Authorization: `Bearer ${token}` };
+    const sala = await request(app).post('/api/salas').set(auth).send({ nome: 'Sala Temp' });
+    const reserva = { salaId: sala.body.id, titulo: 'Admin', data: '2030-04-01', inicio: '08:00', fim: '09:00' };
+    expect((await request(app).post('/api/reservas').send(reserva)).status).toBe(401);
+    const doAdmin = await request(app).post('/api/reservas').set(auth).send(reserva);
+
+    await request(app)
+      .post('/api/contas')
+      .set(auth)
+      .send({ name: 'Gestora Salas', email: 'gsalas@test.local', senha: 'senha12345', role: 'gestor', setores: ['SEPO'], mustChangePassword: false });
+    const g = await request(app).post('/api/auth/login').send({ email: 'gsalas@test.local', senha: 'senha12345' });
+    const gAuth = { Authorization: `Bearer ${g.body.token}` };
+    expect((await request(app).delete(`/api/reservas/${doAdmin.body.id}`).set(gAuth)).status).toBe(403);
+    const propria = await request(app).post('/api/reservas').set(gAuth).send({ ...reserva, titulo: 'Gestora', inicio: '10:00', fim: '11:00' });
+    expect(propria.status).toBe(201);
+    expect((await request(app).delete(`/api/reservas/${propria.body.id}`).set(gAuth)).status).toBe(200);
+    expect((await request(app).post('/api/salas').set(gAuth).send({ nome: 'Não pode' })).status).toBe(403);
+
+    const del = await request(app).delete(`/api/salas/${sala.body.id}`).set(auth);
+    expect(del.body.reservasRemovidas).toBe(1);
+    expect((await request(app).get('/api/reservas?de=2030-04-01&ate=2030-04-01')).body).toEqual([]);
+  });
+
+  it('importa .ics para a sala: reimportar não duplica; conflito fica de fora com o motivo', async () => {
+    const token = await loginAdmin();
+    const auth = { Authorization: `Bearer ${token}` };
+    const sala = await request(app).post('/api/salas').set(auth).send({ nome: 'Sala ICS' });
+    await request(app)
+      .post('/api/reservas')
+      .set(auth)
+      .send({ salaId: sala.body.id, titulo: 'Já marcada', data: '2030-05-02', inicio: '09:00', fim: '10:00' });
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT', 'UID:ev-1', 'SUMMARY:Planejamento', 'DTSTART:20300502T170000Z', 'DTEND:20300502T180000Z', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:ev-2', 'SUMMARY:Choca', 'DTSTART:20300502T123000Z', 'DTEND:20300502T130000Z', 'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const enviar = () =>
+      request(app).post(`/api/salas/${sala.body.id}/importar`).set(auth).attach('arquivo', Buffer.from(ics), 'agenda.ics');
+
+    const r1 = await enviar();
+    expect(r1.status).toBe(200);
+    expect(r1.body.importadas).toBe(1);
+    expect(r1.body.ignorados).toEqual([
+      { titulo: 'Choca', data: '2030-05-02', motivo: 'conflito: Sala ICS já está reservada das 09:00 às 10:00 (Já marcada)' },
+    ]);
+    const dia = (await request(app).get('/api/reservas?de=2030-05-02&ate=2030-05-02')).body;
+    expect(dia.find((r: { titulo: string }) => r.titulo === 'Planejamento')).toMatchObject({ inicio: '14:00', fim: '15:00', uid: 'ev-1' });
+
+    const r2 = await enviar();
+    expect(r2.body.importadas).toBe(0);
+    expect(r2.body.ignorados.map((i: { motivo: string }) => i.motivo)).toContain('já importado');
+
+    const errado = await request(app)
+      .post(`/api/salas/${sala.body.id}/importar`)
+      .set(auth)
+      .attach('arquivo', Buffer.from('a;b'), 'pessoas.csv');
+    expect(errado.status).toBe(422);
+  });
+});
+
 describe('Contas de acesso', () => {
   it('admin cria conta; com troca pendente não escreve; após trocar a senha, escreve', async () => {
     const token = await loginAdmin();

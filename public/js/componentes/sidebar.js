@@ -9,6 +9,7 @@ const ITENS = [
   { key: 'comunicados', label: 'Comunicados', icon: 'campaign' },
   { key: 'ramais', label: 'Ramais', icon: 'contacts' },
   { key: 'aniversariantes', label: 'Aniversariantes', icon: 'cake' },
+  { key: 'salas', label: 'Salas de reunião', icon: 'event' },
 ];
 const ITENS_GESTAO = [
   { key: 'usuarios', label: 'Pessoas', icon: 'group' },

@@ -4,6 +4,7 @@ import type { DadosNovoSetor, Departamento, PatchSetor } from '../domain/departa
 import type { DadosNovoEvento, Evento, PatchEvento } from '../domain/evento';
 import type { DadosNovoGrupo, DadosNovoItem, GrupoComItens, GrupoMenu, ItemMenu } from '../domain/navegacao';
 import type { DadosNovaPessoa, PatchPessoa, Pessoa } from '../domain/pessoa';
+import type { DadosNovaReserva, DadosNovaSala, PatchReserva, PatchSala, Reserva, Sala } from '../domain/sala';
 import type { DadosNovoTile, PatchTile, Tile } from '../domain/tile';
 import type { Usuario } from '../domain/usuario';
 
@@ -60,6 +61,29 @@ export interface RepoEventos {
   remover(id: number): Promise<void>;
 }
 
+export interface RepoSalas {
+  listar(): Promise<Sala[]>;
+  criar(dados: DadosNovaSala): Promise<Sala>;
+  atualizar(id: number, patch: PatchSala): Promise<Sala>;
+  // Excluir a sala leva junto as reservas dela; devolve quantas foram.
+  remover(id: number): Promise<number>;
+}
+
+export interface FiltroReserva {
+  de?: string; // YYYY-MM-DD, inclusive
+  ate?: string; // YYYY-MM-DD, inclusive
+}
+
+export interface RepoReservas {
+  listar(filtro?: FiltroReserva): Promise<Reserva[]>; // por data e hora
+  obter(id: number): Promise<Reserva | undefined>;
+  // Recusa: sala inexistente (NaoEncontrado), fim <= início (Invalido),
+  // sobreposição com outra reserva da sala (JaExiste).
+  criar(dados: DadosNovaReserva & { criadoPor: number | null; uid: string | null }): Promise<Reserva>;
+  atualizar(id: number, patch: PatchReserva): Promise<Reserva>;
+  remover(id: number): Promise<Reserva>;
+}
+
 export interface RepoAvisos {
   listar(): Promise<Aviso[]>;
   obter(id: number): Promise<Aviso | undefined>;
@@ -109,5 +133,7 @@ export interface Repositorio {
   usuarios: RepoUsuarios;
   tiles: RepoTiles;
   eventos: RepoEventos;
+  salas: RepoSalas;
+  reservas: RepoReservas;
   auditoria: RepoAuditoria;
 }
