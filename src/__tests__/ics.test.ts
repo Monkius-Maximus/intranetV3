@@ -18,7 +18,7 @@ describe('Leitor de .ics', () => {
     );
     expect(r.ignorados).toEqual([]);
     expect(r.eventos).toEqual([
-      { uid: 'a1', titulo: 'Reunião, diretoria geral', data: '2026-12-10', inicio: '09:00', fim: '10:30' },
+      { uid: 'a1', titulo: 'Reunião, diretoria geral', data: '2026-12-10', inicio: '09:00', fim: '10:30', link: null },
     ]);
   });
 
@@ -46,7 +46,16 @@ describe('Leitor de .ics', () => {
       FUSO,
       HOJE,
     );
-    expect(r.eventos).toEqual([{ uid: 'c1', titulo: 'Treinamento', data: '2026-12-15', inicio: '00:00', fim: '23:59' }]);
+    expect(r.eventos).toEqual([{ uid: 'c1', titulo: 'Treinamento', data: '2026-12-15', inicio: '00:00', fim: '23:59', link: null }]);
+  });
+
+  it('link do Google Meet (X-GOOGLE-CONFERENCE) vem junto', () => {
+    const r = lerIcs(
+      cal('UID:m1\r\nSUMMARY:Online\r\nDTSTART:20261210T120000Z\r\nDTEND:20261210T130000Z\r\nX-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij'),
+      FUSO,
+      HOJE,
+    );
+    expect(r.eventos[0].link).toBe('https://meet.google.com/abc-defg-hij');
   });
 
   it('deixa de fora, com o motivo: recorrente, passado, cancelado, vários dias', () => {

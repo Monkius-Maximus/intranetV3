@@ -1653,9 +1653,21 @@ button {
   overflow: hidden;
 }
 .sala-cab .n {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 15px;
   font-weight: 700;
   color: var(--navy);
+}
+.sala-cab .n .nome {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sala-cab .n .tag-virtual {
+  flex: 0 0 auto;
 }
 .sala-cab .s {
   font-size: 12px;
@@ -1695,8 +1707,6 @@ button {
 }
 .reserva-bloco {
   position: absolute;
-  left: 4px;
-  right: 4px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1727,6 +1737,58 @@ button {
 }
 .reserva-bloco .r {
   color: var(--muted-2);
+}
+.reserva-bloco.com-link {
+  padding-right: 26px;
+}
+/* no quadro, "Entrar" é um ícone fixo no canto: aparece mesmo em bloco curto */
+.reserva-bloco .entrar {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  margin: 0;
+  padding: 2px 3px;
+}
+.reserva-bloco .entrar,
+.proximos .entrar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.reserva-bloco .entrar:hover,
+.proximos .entrar:hover {
+  background: var(--brand-strong);
+}
+/* sala virtual: trilha azul (não há conflito de horário — eventos lado a lado) */
+.sala-trilha.virtual {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background-color: color-mix(in srgb, var(--brand) 6%, var(--card));
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 45px,
+    color-mix(in srgb, var(--brand) 16%, transparent) 45px,
+    color-mix(in srgb, var(--brand) 16%, transparent) 46px
+  );
+}
+.tag-virtual {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--brand);
+  background: var(--brand-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+  vertical-align: middle;
 }
 .sala-trilha .agora {
   position: absolute;
@@ -1799,6 +1861,49 @@ button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+.modal-form .linha-3 {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 10px;
+}
+.modal-form .linha-2 > *,
+.modal-form .linha-3 > * {
+  min-width: 0;
+}
+.modal-form .modal-actions .btn {
+  white-space: nowrap;
+}
+.modal-form .escopo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  margin-bottom: 12px;
+}
+.modal-form .escopo label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.modal.modal-form {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.check-virtual {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
 }
 .modal-form .modal-actions {
   margin-top: 6px;

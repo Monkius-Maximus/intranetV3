@@ -11,6 +11,7 @@ export interface EventoIcs {
   data: string; // YYYY-MM-DD
   inicio: string; // HH:MM
   fim: string; // HH:MM
+  link: string | null; // reunião online (Google Meet vem em X-GOOGLE-CONFERENCE)
 }
 
 export interface IgnoradoIcs {
@@ -113,13 +114,14 @@ function converter(props: Map<string, Propriedade>, fuso: string, hoje: string):
     return ignorar(msg);
   }
   const uid = props.get('UID')?.valor.trim() || null;
+  const link = /^https?:\/\/\S+$/.exec(props.get('X-GOOGLE-CONFERENCE')?.valor.trim() ?? '')?.[0] ?? null;
 
   // Dia inteiro: ocupa a sala o dia todo. DTEND é exclusivo (dia seguinte).
   if (inicio.diaInteiro) {
     const fimData = fim?.diaInteiro ? fim.data : proximoDia(inicio.data);
     if (fimData !== proximoDia(inicio.data)) return ignorar('dura mais de um dia', inicio.data);
     if (inicio.data < hoje) return ignorar('já passou', inicio.data);
-    return { uid, titulo, data: inicio.data, inicio: '00:00', fim: '23:59' };
+    return { uid, titulo, data: inicio.data, inicio: '00:00', fim: '23:59', link };
   }
 
   let fimMs: number;
@@ -137,7 +139,7 @@ function converter(props: Map<string, Propriedade>, fuso: string, hoje: string):
   const fimHora = ateMeiaNoite ? '23:59' : b.hora;
   if (a.data < hoje) return ignorar('já passou', a.data);
   if (fimHora <= a.hora) return ignorar('termina antes de começar', a.data);
-  return { uid, titulo, data: a.data, inicio: a.hora, fim: fimHora };
+  return { uid, titulo, data: a.data, inicio: a.hora, fim: fimHora, link };
 }
 
 export function lerIcs(texto: string, fuso: string, hoje: string): { eventos: EventoIcs[]; ignorados: IgnoradoIcs[] } {

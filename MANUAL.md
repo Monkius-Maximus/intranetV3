@@ -226,7 +226,30 @@ sudo bash deploy/instalar.sh  # copia, atualiza dependências e REINICIA o servi
 ### Troca única: VM que ainda está num branch `claude/...`
 
 A VM instalada em julho seguia `claude/redesign-ui-intranet`. Para passar a
-seguir o `main` (uma vez só — depois é o `git pull` de sempre):
+seguir o `main` (uma vez só — depois é o `git pull` de sempre), são três
+passos: **guardar uma cópia**, **trocar**, **conferir**.
+
+**1. Guardar uma cópia de tudo** (pessoas, setores, comunicados, anexos, tiles,
+links, eventos, contas e senhas — tudo mora em `/opt/intranet/data/`):
+
+```bash
+curl -s http://localhost/api/health          # anote: "pessoas":381 etc.
+sudo tar -czf ~/intranet-antes-do-main-$(date +%F).tar.gz -C /opt/intranet data
+ls -lh ~/intranet-antes-do-main-*.tar.gz     # o arquivo existe e não está vazio
+```
+
+Leve uma cópia **para fora da VM** — do seu PC (PowerShell ou terminal):
+
+```bash
+scp usuario@IP-DA-VM:~/intranet-antes-do-main-*.tar.gz .
+```
+
+> O arquivo tem dados pessoais de todo o quadro (LGPD): pasta da rede interna
+> ou pendrive, **não** e-mail nem nuvem pessoal. O backup diário automático
+> (`/opt/intranet/backups/`) também existe, mas guarda só o `intranet.json` —
+> esta cópia leva junto os anexos e o segredo dos logins.
+
+**2. Trocar:**
 
 ```bash
 cd ~/intranet
@@ -236,10 +259,27 @@ git pull
 sudo bash deploy/instalar.sh
 ```
 
-Os dados (`/opt/intranet/data/`) não são tocados: pessoas, comunicados, contas
-e anexos continuam como estão, e o formato antigo do banco é adaptado sozinho
-no boot (ex.: quem estava em `SECOGE/NSI` passa a aparecer também no filtro do
-núcleo NSI).
+O instalador **não toca** em `/opt/intranet/data/`: nada é apagado nem
+recriado, e o formato do banco de julho é adaptado sozinho no boot (ex.: quem
+estava em `SECOGE/NSI` passa a aparecer também no filtro do núcleo NSI). Os
+tiles, links, setores, pessoas e o comunicado de boas-vindas continuam como
+estão.
+
+**3. Conferir:** `curl -s http://localhost/api/health` deve repetir as contagens
+anotadas; abra a intranet e veja Ramais, Aniversariantes e o Início.
+
+**Se algo der errado — voltar exatamente para como estava:**
+
+```bash
+cd ~/intranet
+git checkout claude/redesign-ui-intranet
+sudo bash deploy/instalar.sh                          # código de antes
+sudo systemctl stop intranet                          # parado, para não regravar por cima
+sudo mv /opt/intranet/data /opt/intranet/data-depois  # guarda o que estava (não apaga)
+sudo tar -xzf ~/intranet-antes-do-main-AAAA-MM-DD.tar.gz -C /opt/intranet
+sudo chown -R intranet:intranet /opt/intranet/data
+sudo systemctl start intranet
+```
 
 Conferir depois:
 
@@ -340,10 +380,18 @@ anexos viram chips — clique para baixar.
 ### Salas de reunião
 
 O quadro do dia: uma coluna por sala, **verde = livre**, **cinza = reservado**
-(com horário, título e responsável), e uma linha vermelha marcando a hora
-atual. "Dia anterior" / "Próximo dia" navegam; ao lado ficam os **próximos
-eventos** de todas as salas. A tela se atualiza sozinha a cada 30 segundos —
-serve de painel numa TV da recepção.
+(com horário, título, "para quem é" e responsável), e uma linha vermelha
+marcando a hora atual. **Salas virtuais** (Meet, Teams…) têm a coluna azul e a
+etiqueta *virtual*; eventos ao mesmo tempo aparecem lado a lado. O ícone azul
+num evento **abre a reunião online**. "Dia anterior" / "Próximo dia" navegam;
+ao lado ficam os **próximos eventos** de todas as salas, com "Entrar na
+reunião" quando houver link. Um ícone de calendário no horário indica evento
+que se repete. A tela se atualiza sozinha a cada 30 segundos — serve de painel
+numa TV da recepção.
+
+> O "para quem é" **informa**, não tranca: qualquer pessoa que abre a intranet
+> vê o evento e o link. Quem entra na reunião é decidido no próprio Meet (o
+> organizador admite os participantes ou restringe à organização).
 
 ### Ramais
 
@@ -422,21 +470,39 @@ Cada linha tem três ações: **lápis** (editar), **pessoas** (mover/mesclar) e
 
 ### Salas de reunião (admin e gestor)
 
-- **Reserve uma sala** (ou clique num horário verde da coluna da sala): sala,
-  título, data, início, fim e responsável. Reserva que se sobrepõe a outra da
-  mesma sala é **recusada** e a mensagem diz quem ocupa o horário (encostar —
-  uma termina 10:00, outra começa 10:00 — pode).
-- Clique numa reserva para **editar** ou **cancelar**. O gestor mexe nas
-  próprias reservas; o admin, em todas.
-- **Gerenciar salas** (só admin): criar, renomear e excluir salas (excluir leva
-  junto as reservas dela). O ícone de **clipe** em cada sala **importa uma
+- **Reserve uma sala** (ou clique num horário livre da coluna da sala): título,
+  sala, data, início, fim, **repetir**, **link da reunião**, **para quem é** e
+  responsável.
+  - **Sala física**: evento que se sobrepõe a outro da mesma sala é
+    **recusado** e a mensagem diz quem ocupa o horário (encostar — uma termina
+    10:00, outra começa 10:00 — pode). O link é opcional (reunião híbrida).
+  - **Sala virtual**: o link é **obrigatório** e não há conflito de horário —
+    cada evento é uma reunião própria.
+  - **Repetir**: todo dia útil (seg a sex), toda semana, a cada 2 semanas ou
+    todo mês (mesmo dia; meses sem esse dia — ex.: 31 — são pulados), **até**
+    uma data (no máximo 260 ocorrências). As datas que **conflitam** com outro
+    evento ficam de fora e a tela lista quais — as demais são criadas.
+- Clique num evento para **editar** (título, sala, data, horário, link, para
+  quem é, responsável) ou **cancelar**. Num evento que se repete, escolha
+  **só este** (pode mudar até a data) ou **este e os seguintes** (as datas
+  passadas ficam como histórico; a data de cada ocorrência se mantém). Editar
+  "este e os seguintes" é tudo ou nada: se uma das datas fosse conflitar, nada
+  muda e a mensagem diz qual.
+- O gestor mexe nos próprios eventos; o admin, em todos.
+- **Tile para o quadro**: no Início, edite o tile "Agenda das Salas de Reunião"
+  e troque a URL antiga por `#salas` — ele passa a abrir este quadro.
+- **Gerenciar salas** (só admin): criar, **renomear** (nomes livres: "Sala
+  101", "Auditório"…), marcar como **virtual** e excluir salas (excluir leva
+  junto os eventos dela). O ícone de **clipe** em cada sala **importa uma
   agenda `.ics`** — no Google Agenda (no computador): menu da agenda da sala →
   *Configurações e compartilhamento* → *Exportar agenda* baixa o `.ics` (já pela
   tela *Importar e exportar* vem um .zip com um `.ics` por agenda). Cada evento vira uma
-  reserva daquela sala; reimportar o mesmo arquivo **não duplica**. Ficam de
-  fora, e o resumo diz quantos e por quê: eventos **recorrentes** (ainda não
-  suportados), já passados, cancelados, de vários dias e os que **conflitam**
-  com uma reserva existente (esses são listados pelo nome).
+  reserva daquela sala; o link do Google Meet do evento vem junto;
+  reimportar o mesmo arquivo **não duplica**. Ficam de fora, e o resumo diz
+  quantos e por quê: eventos **recorrentes do Google** (ainda não lidos do
+  `.ics` — recrie-os aqui com "Repetir"), já passados, cancelados, de vários
+  dias e os que **conflitam** com um evento existente (esses são listados
+  pelo nome).
 
 ### Início (modo admin)
 
@@ -505,7 +571,7 @@ O gestor entra pelo mesmo login e vê o grupo **Gestão** no menu:
 | **Publicar comunicados** (com categoria e anexos) | Editar/excluir comunicados **de outros autores** |
 | Editar/excluir **os próprios comunicados** | Tiles, setores, eventos, links, contas, auditoria |
 | Exportar o diretório (`.xlsx`) | — |
-| Reservar salas; editar/cancelar **as próprias reservas** | Criar/excluir salas, importar agenda `.ics` |
+| Criar eventos (com repetição, link e "para quem é"); editar/cancelar **os próprios** | Criar/excluir salas, importar agenda `.ics` |
 | Trocar a própria senha | — |
 
 Numa pessoa com vários setores, **basta o gestor administrar um deles** para
@@ -636,7 +702,7 @@ Leitura é pública; escrita exige token (`Authorization: Bearer …` obtido em
 | `/api/tiles` | listar + `/opcoes` | — | CRUD + reordenar |
 | `/api/eventos` | listar | — | CRUD |
 | `/api/salas` | listar | — | CRUD; `/:id/importar` (agenda `.ics`) |
-| `/api/reservas` | listar (`?de=&ate=` AAAA-MM-DD) | criar; editar/excluir as próprias | tudo |
+| `/api/reservas` | listar (`?de=&ate=` AAAA-MM-DD) | criar (com `repetir`); editar/excluir as próprias (`?serie=1` = esta e as seguintes) | tudo |
 | `/api/navegacao` | listar | — | CRUD grupos/itens |
 | `/api/contas` | — | — | CRUD + redefinir senha |
 | `/api/auditoria` | — | — | listar (`?limite=`) |
@@ -659,9 +725,9 @@ em `pessoas.csv` — os mesmos filtros da tela. Um conjunto inexistente devolve
 - **Sem notificação por e-mail** (depende de SMTP corporativo — futuro).
 - **Formatação dos comunicados é leve**: negrito, itálico, listas e links. As
   imagens aparecem abaixo do texto (não no meio dele).
-- **Reservas de sala**: eventos recorrentes de um `.ics` ainda não são
-  importados (aparecem no resumo como ignorados); uma reserva ocupa um único
-  dia.
+- **Salas**: eventos recorrentes de um `.ics` ainda não são importados
+  (aparecem no resumo como ignorados — recrie com "Repetir"); um evento ocupa
+  um único dia; o "para quem é" informa mas não restringe quem vê o link.
 - **Contas e pessoas não são vinculadas**: uma conta não "aponta" para o
   registro da pessoa no diretório (planejado para a integração futura).
 - **Ícones**: a fonte embarcada é um *subconjunto* com os ícones usados. Um

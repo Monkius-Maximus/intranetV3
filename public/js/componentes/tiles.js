@@ -80,7 +80,7 @@ export async function renderTiles(el, ctx) {
             <input name="label" placeholder="Ex.: Contracheque" maxlength="40" value="${t ? escAttr(t.label) : ''}" /></div>
           <div class="field"><label>Endereço (URL)</label>
             <input name="url" placeholder="https://…" value="${t ? escAttr(t.url) : ''}" />
-            <div class="hint">https://… abre o sistema em nova aba · #ramais ou #aniversariantes navega dentro da intranet</div></div>
+            <div class="hint">https://… abre o sistema em nova aba · #ramais, #aniversariantes ou #salas navega dentro da intranet</div></div>
           <div class="field"><div class="lbl">Ícone</div>
             <div class="icon-grid">
               ${icones

@@ -655,7 +655,8 @@ describe('Salas de reunião', () => {
     const base = { salaId: sala.body.id, data: '2030-03-10' };
     const a = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'Diretoria', inicio: '09:00', fim: '10:00' });
     expect(a.status).toBe(201);
-    expect(a.body.criadoPor).toBeTypeOf('number');
+    expect(a.body.conflitos).toEqual([]);
+    expect(a.body.criadas[0].criadoPor).toBeTypeOf('number');
 
     const sobre = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'X', inicio: '09:30', fim: '11:00' });
     expect(sobre.status).toBe(409);
@@ -668,7 +669,7 @@ describe('Salas de reunião', () => {
     expect(invertida.status).toBe(422);
 
     // editar para cima da outra também conflita
-    const mover = await request(app).put(`/api/reservas/${encosta.body.id}`).set(auth).send({ inicio: '09:45' });
+    const mover = await request(app).put(`/api/reservas/${encosta.body.criadas[0].id}`).set(auth).send({ inicio: '09:45' });
     expect(mover.status).toBe(409);
 
     const dia = await request(app).get('/api/reservas?de=2030-03-10&ate=2030-03-10'); // leitura pública
@@ -691,10 +692,10 @@ describe('Salas de reunião', () => {
       .send({ name: 'Gestora Salas', email: 'gsalas@test.local', senha: 'senha12345', role: 'gestor', setores: ['SEPO'], mustChangePassword: false });
     const g = await request(app).post('/api/auth/login').send({ email: 'gsalas@test.local', senha: 'senha12345' });
     const gAuth = { Authorization: `Bearer ${g.body.token}` };
-    expect((await request(app).delete(`/api/reservas/${doAdmin.body.id}`).set(gAuth)).status).toBe(403);
+    expect((await request(app).delete(`/api/reservas/${doAdmin.body.criadas[0].id}`).set(gAuth)).status).toBe(403);
     const propria = await request(app).post('/api/reservas').set(gAuth).send({ ...reserva, titulo: 'Gestora', inicio: '10:00', fim: '11:00' });
     expect(propria.status).toBe(201);
-    expect((await request(app).delete(`/api/reservas/${propria.body.id}`).set(gAuth)).status).toBe(200);
+    expect((await request(app).delete(`/api/reservas/${propria.body.criadas[0].id}`).set(gAuth)).status).toBe(200);
     expect((await request(app).post('/api/salas').set(gAuth).send({ nome: 'Não pode' })).status).toBe(403);
 
     const del = await request(app).delete(`/api/salas/${sala.body.id}`).set(auth);
@@ -737,6 +738,93 @@ describe('Salas de reunião', () => {
       .set(auth)
       .attach('arquivo', Buffer.from('a;b'), 'pessoas.csv');
     expect(errado.status).toBe(422);
+  });
+});
+
+describe('Salas virtuais e eventos que se repetem', () => {
+  it('sala virtual: exige link, aceita eventos simultâneos e guarda "para quem é"', async () => {
+    const auth = { Authorization: `Bearer ${await loginAdmin()}` };
+    const meet = await request(app).post('/api/salas').set(auth).send({ nome: 'Reuniões abertas (Meet)', virtual: true });
+    expect(meet.body.virtual).toBe(true);
+    const base = { salaId: meet.body.id, data: '2030-06-03', inicio: '10:00', fim: '11:00' };
+
+    const semLink = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'Sem link' });
+    expect(semLink.status).toBe(422);
+    expect(semLink.body.erro).toMatch(/sala virtual — informe o link/);
+    const linkRuim = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'X', link: 'meet.google.com/abc' });
+    expect(linkRuim.status).toBe(422);
+
+    const a = await request(app)
+      .post('/api/reservas')
+      .set(auth)
+      .send({ ...base, titulo: 'Apresentação do PPA', link: 'https://meet.google.com/aaa-bbbb-ccc', publico: 'Todos os servidores' });
+    expect(a.status).toBe(201);
+    expect(a.body.criadas[0]).toMatchObject({ publico: 'Todos os servidores', link: 'https://meet.google.com/aaa-bbbb-ccc' });
+    const b = await request(app).post('/api/reservas').set(auth).send({ ...base, titulo: 'Outra ao mesmo tempo', link: 'https://meet.google.com/zzz' });
+    expect(b.status).toBe(201); // virtual não tem conflito de horário
+  });
+
+  it('repetir toda semana cria a série; conflito pula só aquela data', async () => {
+    const auth = { Authorization: `Bearer ${await loginAdmin()}` };
+    const sala = await request(app).post('/api/salas').set(auth).send({ nome: 'Sala 201' });
+    await request(app)
+      .post('/api/reservas')
+      .set(auth)
+      .send({ salaId: sala.body.id, titulo: 'Treinamento', data: '2030-07-15', inicio: '09:00', fim: '12:00' });
+    const serie = await request(app)
+      .post('/api/reservas')
+      .set(auth)
+      .send({ salaId: sala.body.id, titulo: 'Semanal SEGES', data: '2030-07-01', inicio: '10:00', fim: '11:00', repetir: { freq: 'semanal', ate: '2030-07-29' } });
+    expect(serie.status).toBe(201);
+    expect(serie.body.criadas.map((r: { data: string }) => r.data)).toEqual(['2030-07-01', '2030-07-08', '2030-07-22', '2030-07-29']);
+    expect(serie.body.conflitos).toEqual([{ data: '2030-07-15', motivo: 'Sala 201 já está reservada das 09:00 às 12:00 (Treinamento)' }]);
+    const serieId = serie.body.criadas[0].serieId;
+    expect(serie.body.criadas.every((r: { serieId: number }) => r.serieId === serieId)).toBe(true);
+
+    // "esta e as seguintes": muda título/horário a partir de 22/07; 01 e 08 ficam
+    const terceira = serie.body.criadas[2].id;
+    const ed = await request(app).put(`/api/reservas/${terceira}?serie=1`).set(auth).send({ titulo: 'Semanal SEGES (novo horário)', inicio: '14:00', fim: '15:00' });
+    expect(ed.status).toBe(200);
+    expect(ed.body.atualizadas).toHaveLength(2);
+    const julho = (await request(app).get('/api/reservas?de=2030-07-01&ate=2030-07-31')).body.filter((r: { serieId: number }) => r.serieId === serieId);
+    expect(julho.map((r: { data: string; inicio: string }) => `${r.data} ${r.inicio}`)).toEqual([
+      '2030-07-01 10:00', '2030-07-08 10:00', '2030-07-22 14:00', '2030-07-29 14:00',
+    ]);
+    expect((await request(app).put(`/api/reservas/${terceira}?serie=1`).set(auth).send({ data: '2030-07-23' })).status).toBe(422);
+
+    // só esta ocorrência: pode mudar a data
+    const so = await request(app).put(`/api/reservas/${serie.body.criadas[1].id}`).set(auth).send({ data: '2030-07-09' });
+    expect(so.body.data).toBe('2030-07-09');
+
+    // cancelar esta e as seguintes a partir da 3ª
+    const del = await request(app).delete(`/api/reservas/${terceira}?serie=1`).set(auth);
+    expect(del.body.removidas).toBe(2);
+    const resto = (await request(app).get('/api/reservas?de=2030-07-01&ate=2030-07-31')).body.filter((r: { serieId: number }) => r.serieId === serieId);
+    expect(resto).toHaveLength(2);
+  });
+
+  it('editar a série é tudo ou nada: um conflito recusa a edição inteira', async () => {
+    const auth = { Authorization: `Bearer ${await loginAdmin()}` };
+    const sala = await request(app).post('/api/salas').set(auth).send({ nome: 'Sala 202' });
+    const serie = await request(app)
+      .post('/api/reservas')
+      .set(auth)
+      .send({ salaId: sala.body.id, titulo: 'Diária', data: '2030-08-05', inicio: '08:00', fim: '09:00', repetir: { freq: 'dias-uteis', ate: '2030-08-11' } });
+    expect(serie.body.criadas).toHaveLength(5); // seg a sex; sábado e domingo pulados
+    await request(app).post('/api/reservas').set(auth).send({ salaId: sala.body.id, titulo: 'Bloqueio', data: '2030-08-08', inicio: '09:00', fim: '10:00' });
+    const ed = await request(app).put(`/api/reservas/${serie.body.criadas[0].id}?serie=1`).set(auth).send({ fim: '09:30' });
+    expect(ed.status).toBe(409);
+    expect(ed.body.erro).toMatch(/^em 08\/08\/2030: Sala 202 já está reservada/);
+    const dia5 = (await request(app).get('/api/reservas?de=2030-08-05&ate=2030-08-05')).body.find((r: { titulo: string }) => r.titulo === 'Diária');
+    expect(dia5.fim).toBe('09:00'); // nada mudou
+  });
+
+  it('repetição longa demais ou que termina antes de começar é 422', async () => {
+    const auth = { Authorization: `Bearer ${await loginAdmin()}` };
+    const sala = (await request(app).get('/api/salas')).body[0];
+    const base = { salaId: sala.id, titulo: 'X', data: '2030-01-01', inicio: '08:00', fim: '09:00' };
+    expect((await request(app).post('/api/reservas').set(auth).send({ ...base, repetir: { freq: 'dias-uteis', ate: '2032-01-01' } })).status).toBe(422);
+    expect((await request(app).post('/api/reservas').set(auth).send({ ...base, repetir: { freq: 'semanal', ate: '2029-12-01' } })).status).toBe(422);
   });
 });
 

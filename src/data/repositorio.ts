@@ -74,14 +74,29 @@ export interface FiltroReserva {
   ate?: string; // YYYY-MM-DD, inclusive
 }
 
+export interface ConflitoSerie {
+  data: string;
+  motivo: string;
+}
+
 export interface RepoReservas {
   listar(filtro?: FiltroReserva): Promise<Reserva[]>; // por data e hora
   obter(id: number): Promise<Reserva | undefined>;
-  // Recusa: sala inexistente (NaoEncontrado), fim <= início (Invalido),
-  // sobreposição com outra reserva da sala (JaExiste).
+  // Recusa: sala inexistente (NaoEncontrado), fim <= início ou sala virtual sem
+  // link (Invalido), sobreposição numa sala física (JaExiste).
   criar(dados: DadosNovaReserva & { criadoPor: number | null; uid: string | null }): Promise<Reserva>;
+  // Evento que se repete: uma reserva por data, todas com o mesmo serieId. As
+  // datas em conflito ficam de fora e voltam em `conflitos` (como no .ics).
+  criarSerie(
+    dados: DadosNovaReserva & { criadoPor: number | null },
+    datas: string[],
+  ): Promise<{ criadas: Reserva[]; conflitos: ConflitoSerie[] }>;
   atualizar(id: number, patch: PatchReserva): Promise<Reserva>;
+  // "Esta e as seguintes" da série — tudo ou nada: um conflito em qualquer
+  // data recusa a edição inteira.
+  atualizarSerie(id: number, patch: Omit<PatchReserva, 'data'>): Promise<Reserva[]>;
   remover(id: number): Promise<Reserva>;
+  removerSerie(id: number): Promise<Reserva[]>; // esta e as seguintes
 }
 
 export interface RepoAvisos {

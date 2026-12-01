@@ -393,15 +393,28 @@ export class RepositorioJson implements Repositorio {
   };
 
   // Regras de uma reserva já mesclada (criação ou edição): sala existe, termina
-  // depois de começar e não se sobrepõe a outra reserva da mesma sala.
+  // depois de começar; sala virtual exige link; sala física não aceita
+  // sobreposição.
   private validarReserva(r: Omit<Reserva, 'id'> & { id?: number }): void {
     const sala = this.doc.salas.find((s) => s.id === r.salaId);
     if (!sala) throw new NaoEncontrado('sala não encontrada');
     if (r.fim <= r.inicio) throw new Invalido('o horário de fim deve ser depois do início');
+    if (sala.virtual) {
+      if (!r.link) throw new Invalido(`${sala.nome} é uma sala virtual — informe o link da reunião (Meet, Teams…)`);
+      return;
+    }
     const outra = conflitoDe(this.doc.reservas, r);
     if (outra) {
       throw new JaExiste(`${sala.nome} já está reservada das ${outra.inicio} às ${outra.fim} (${outra.titulo})`);
     }
+  }
+
+  // Esta ocorrência e as seguintes da mesma série (só ela, se não for série).
+  private estaEAsSeguintes(id: number): Reserva[] {
+    const r = this.doc.reservas.find((x) => x.id === id);
+    if (!r) throw new NaoEncontrado('reserva não encontrada');
+    if (r.serieId === null) return [r];
+    return this.doc.reservas.filter((x) => x.serieId === r.serieId && x.data >= r.data);
   }
 
   reservas: RepoReservas = {
@@ -411,11 +424,32 @@ export class RepositorioJson implements Repositorio {
         .sort((a, b) => a.data.localeCompare(b.data) || a.inicio.localeCompare(b.inicio)),
     obter: async (id) => this.doc.reservas.find((r) => r.id === id),
     criar: async (dados) => {
-      this.validarReserva(dados);
-      const r: Reserva = { id: this.proximoId('reservas'), ...dados };
+      const r: Reserva = { id: 0, ...dados, serieId: null };
+      this.validarReserva(r);
+      r.id = this.proximoId('reservas');
       this.doc.reservas.push(r);
       await this.persistir();
       return r;
+    },
+    criarSerie: async (dados, datas) => {
+      const serieId = this.proximoId('series');
+      const criadas: Reserva[] = [];
+      const conflitos: { data: string; motivo: string }[] = [];
+      for (const data of datas) {
+        const r: Reserva = { id: 0, ...dados, data, serieId, uid: null };
+        try {
+          this.validarReserva(r);
+        } catch (e) {
+          if (!(e instanceof JaExiste)) throw e; // sala/horário/link inválidos valem para todas
+          conflitos.push({ data, motivo: e.message });
+          continue;
+        }
+        r.id = this.proximoId('reservas');
+        this.doc.reservas.push(r);
+        criadas.push(r);
+      }
+      if (criadas.length > 0) await this.persistir();
+      return { criadas, conflitos };
     },
     atualizar: async (id, patch) => {
       const r = this.doc.reservas.find((x) => x.id === id);
@@ -425,12 +459,33 @@ export class RepositorioJson implements Repositorio {
       await this.persistir();
       return r;
     },
+    atualizarSerie: async (id, patch) => {
+      const alvo = this.estaEAsSeguintes(id);
+      // valida TODAS antes de mexer em qualquer uma (tudo ou nada)
+      for (const r of alvo) {
+        try {
+          this.validarReserva({ ...r, ...patch });
+        } catch (e) {
+          if (e instanceof JaExiste) throw new JaExiste(`em ${r.data.split('-').reverse().join('/')}: ${e.message}`);
+          throw e;
+        }
+      }
+      for (const r of alvo) Object.assign(r, patch);
+      await this.persistir();
+      return alvo;
+    },
     remover: async (id) => {
       const i = this.doc.reservas.findIndex((x) => x.id === id);
       if (i < 0) throw new NaoEncontrado('reserva não encontrada');
       const [r] = this.doc.reservas.splice(i, 1);
       await this.persistir();
       return r;
+    },
+    removerSerie: async (id) => {
+      const alvo = new Set(this.estaEAsSeguintes(id));
+      this.doc.reservas = this.doc.reservas.filter((r) => !alvo.has(r));
+      await this.persistir();
+      return [...alvo];
     },
   };
 
