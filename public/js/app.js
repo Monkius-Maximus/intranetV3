@@ -97,12 +97,9 @@ function renderTopbar(el, ctx) {
     <div class="topbar-spacer"></div>
     ${
       ctx.gestao
-        ? `<button class="icon-btn" title="Notificações">${ico('notifications', {
-            size: 21,
-          })}<span class="dot"></span></button>
-           ${avatar(ctx.usuario?.name || 'Administrador', { size: 40 })}`
+        ? avatar(ctx.usuario?.name || 'Administrador', { size: 40 })
         : `<button class="icon-btn ir-ramais" title="Ramais">${ico('contacts', { size: 21 })}</button>
-           <button class="btn-entrar">${ico('lock', { size: 17 })} Entrar (admin)</button>`
+           <button class="btn-entrar" title="Entrar (admin)">${ico('lock', { size: 17 })}<span class="rot">Entrar (admin)</span></button>`
     }`;
 
   const busca = el.querySelector('#topbusca');

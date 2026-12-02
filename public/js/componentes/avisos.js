@@ -47,6 +47,20 @@ function chipsAnexos(a) {
     .join('')}</div>`;
 }
 
+// Agendamento: o comunicado vale a partir de publicarEm (ou da criação).
+const dataDePublicacao = (a) => a.publicarEm ?? a.createdAt;
+const agendado = (a) => Date.parse(dataDePublicacao(a)) > Date.now();
+const pad = (n) => String(n).padStart(2, '0');
+const quandoLegivel = (iso) => {
+  const d = new Date(iso);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+// valor de <input type="datetime-local"> (hora local) a partir de um ISO
+const paraCampoLocal = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 function cardComunicado(a, ctx) {
   const cat = categoriaDe(a);
   const acoes = podeGerir(a, ctx)
@@ -59,9 +73,10 @@ function cardComunicado(a, ctx) {
     <div class="aviso-top">
       <div style="min-width:0;flex:1">
         <div class="aviso-tags">
+          ${agendado(a) ? `<span class="tag-agendado">AGENDADO · ${esc(quandoLegivel(a.publicarEm))}</span>` : ''}
           ${a.pinned ? '<span class="tag-fixado">FIXADO</span>' : ''}
           <span class="tag-categoria" style="--cat-cor:${cat.cor}">${esc(cat.label)}</span>
-          <span class="aviso-date">${esc(dataAviso(a.createdAt))}</span>
+          ${agendado(a) ? '' : `<span class="aviso-date">${esc(dataAviso(dataDePublicacao(a)))}</span>`}
         </div>
         <h3>${esc(a.title)}</h3>
         <div class="aviso-texto">${textoFormatado(a.body)}</div>
@@ -110,12 +125,16 @@ export async function renderComunicadosPreview(el, ctx) {
 // comunicados" é a gestão.
 export async function renderComunicados(el, ctx, { manage = true } = {}) {
   const c = { ...ctx, admin: ctx.admin && manage, gestor: ctx.gestor && manage, gestao: ctx.gestao && manage };
-  const itens = await api('/avisos');
+  // a gestão vê também os agendados; o público, só o que já foi publicado
+  const itens = await api(c.gestao ? '/avisos/todos' : '/avisos');
+  const nAgendados = itens.filter(agendado).length;
   el.innerHTML = `
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:20px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:20px">
       <div>
         <h1 class="page-title">${manage && ctx.gestao ? 'Gerenciar comunicados' : 'Comunicados'}</h1>
-        <p class="page-sub" style="margin:4px 0 0">${itens.length} comunicado(s) publicado(s)</p>
+        <p class="page-sub" style="margin:4px 0 0">${itens.length - nAgendados} comunicado(s) publicado(s)${
+          nAgendados ? ` · ${nAgendados} agendado(s)` : ''
+        }</p>
       </div>
       ${
         c.gestao
@@ -135,8 +154,9 @@ export async function renderComunicados(el, ctx, { manage = true } = {}) {
 // "fixar" são persistidos pela API. Publicação é sempre imediata e para todos.
 export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
   const edicao = Boolean(editar);
-  let fixar = editar ? Boolean(editar.pinned) : true;
+  let fixar = editar ? Boolean(editar.pinned) : false; // fixar é exceção, não regra
   const categoriaInicial = editar?.categoria && CATEGORIAS[editar.categoria] ? editar.categoria : 'geral';
+  const estavaAgendado = Boolean(editar && agendado(editar));
   const novosArquivos = []; // File[] a enviar após salvar
   const anexosAtuais = [...(editar?.anexos ?? [])];
 
@@ -208,11 +228,17 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
           </div>
         </div>
         <div class="side-card">
-          <div class="lbl" style="font-size:12px;color:var(--muted-2);font-weight:600;margin-bottom:6px">Data de publicação</div>
-          <div class="field"><div style="display:flex;align-items:center;gap:9px;border:1px solid var(--field-border);border-radius:8px;padding:9px 11px;font-size:13px">${ico(
-            'calendar_today',
-            { size: 18, color: 'var(--faint)' },
-          )} Imediata</div></div>
+          <div class="lbl" style="font-size:12px;color:var(--muted-2);font-weight:600;margin-bottom:8px">Data de publicação</div>
+          <div class="seg seg-pub">
+            <label class="seg-opt"><input type="radio" name="quando" value="agora" ${estavaAgendado ? '' : 'checked'} /> ${
+              edicao && !estavaAgendado ? 'Já publicado' : 'Imediata'
+            }</label>
+            <label class="seg-opt"><input type="radio" name="quando" value="agendar" ${estavaAgendado ? 'checked' : ''} /> Agendar</label>
+          </div>
+          <div class="field campo-quando" style="margin-top:10px" ${estavaAgendado ? '' : 'hidden'}>
+            <input type="datetime-local" id="c-quando" value="${estavaAgendado ? paraCampoLocal(editar.publicarEm) : ''}" />
+            <div class="hint">Até lá, só a gestão vê o comunicado; na hora marcada ele aparece para todos.</div>
+          </div>
         </div>
       </aside>
     </div>
@@ -222,6 +248,19 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
       <button class="btn btn-ghost cancelar">Cancelar</button>
       <button class="btn btn-primary publicar">${ico('send', { size: 18 })} ${edicao ? 'Salvar' : 'Publicar'}</button>
     </div>`;
+
+  // ------------------------------------------------------------- agendamento
+  const quando = () => el.querySelector('[name=quando]:checked').value;
+  const btnPublicar = el.querySelector('.publicar');
+  const rotuloPublicar = btnPublicar.innerHTML;
+  el.querySelectorAll('[name=quando]').forEach((r) =>
+    r.addEventListener('change', () => {
+      const agendar = quando() === 'agendar';
+      el.querySelector('.campo-quando').hidden = !agendar;
+      btnPublicar.innerHTML = agendar ? `${ico('event', { size: 18 })} Agendar` : rotuloPublicar;
+    }),
+  );
+  if (estavaAgendado) btnPublicar.innerHTML = `${ico('event', { size: 18 })} Agendar`;
 
   const swFixar = el.querySelector('#sw-fixar');
   swFixar.addEventListener('click', () => {
@@ -321,9 +360,21 @@ export function renderNovoComunicado(el, ctx, { editar = null } = {}) {
       alert('Preencha o título.');
       return;
     }
+    // publicarEm: agendar -> a data escolhida; "Imediata" num novo -> null;
+    // tirar do agendamento -> agora; "Já publicado" -> não mexe.
+    const dados = { title, body, pinned: fixar, categoria: el.querySelector('#c-categoria').value };
+    if (quando() === 'agendar') {
+      const valor = el.querySelector('#c-quando').value;
+      const alvo = valor ? new Date(valor) : null;
+      if (!alvo || alvo.getTime() <= Date.now()) {
+        alert('Escolha uma data e hora no futuro para publicar.');
+        return;
+      }
+      dados.publicarEm = alvo.toISOString();
+    } else if (!edicao) dados.publicarEm = null;
+    else if (estavaAgendado) dados.publicarEm = new Date().toISOString();
     acaoAdmin(ctx, async () => {
-      const categoria = el.querySelector('#c-categoria').value;
-      const corpo = JSON.stringify({ title, body, pinned: fixar, categoria });
+      const corpo = JSON.stringify(dados);
       const salvo = edicao
         ? await api(`/avisos/${editar.id}`, { method: 'PUT', body: corpo })
         : await api('/avisos', { method: 'POST', body: corpo });

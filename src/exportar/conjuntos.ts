@@ -120,9 +120,9 @@ export const CONJUNTOS: Conjunto[] = [
   {
     nome: 'avisos',
     titulo: 'Comunicados',
-    descricao: 'Comunicados publicados, com categoria, autor e anexos',
+    descricao: 'Comunicados (publicados e agendados), com categoria, autor e anexos',
     admin: false,
-    colunas: ['ID', 'Título', 'Categoria', 'Fixado', 'Autor', 'Criado em (ISO)', 'Anexos', 'Texto'],
+    colunas: ['ID', 'Título', 'Categoria', 'Fixado', 'Autor', 'Criado em (ISO)', 'Publicar em (ISO)', 'Anexos', 'Texto'],
     linhas: async (repo) =>
       (await repo.avisos.listar()).map((a) => [
         a.id,
@@ -131,6 +131,7 @@ export const CONJUNTOS: Conjunto[] = [
         sim(a.pinned),
         a.autor,
         a.createdAt,
+        a.publicarEm,
         (a.anexos ?? []).map((x) => x.nome).join(', '),
         a.body,
       ]),

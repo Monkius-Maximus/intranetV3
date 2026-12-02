@@ -60,7 +60,7 @@ export function renderSidebar(el, ctx) {
               <button class="chip-logout trocar-senha" title="Trocar senha">${ico('key', { size: 19 })}</button>
               <button class="chip-logout" title="Sair">${ico('logout', { size: 20 })}</button>
             </div>`
-          : `<button class="btn-login-side">${ico('lock', { size: 18 })} Entrar como admin</button>`
+          : `<button class="btn-login-side" title="Entrar como admin">${ico('lock', { size: 18 })}<span class="rot">Entrar como admin</span></button>`
       }
     </div>`;
 

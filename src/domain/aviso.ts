@@ -24,7 +24,14 @@ export interface Aviso {
   anexos: Anexo[];
   createdBy: number | null;
   createdAt: string;
+  // Agendamento: ISO em UTC. null = publicado no momento da criação. Antes da
+  // hora, o comunicado só aparece para a gestão (GET /api/avisos/todos).
+  publicarEm: string | null;
 }
+
+// Quando o comunicado passa (ou passou) a valer para o público.
+export const dataDePublicacao = (a: Aviso): string => a.publicarEm ?? a.createdAt;
+export const publicado = (a: Aviso, agora: number): boolean => Date.parse(dataDePublicacao(a)) <= agora;
 
 // O conteúdo é opcional: um comunicado pode ser só título + imagem anexada
 // (ex.: o cartaz da confraternização). Formatação leve no texto — ver
@@ -34,6 +41,7 @@ export const criarAvisoSchema = z.object({
   body: z.string().trim().max(5000).default(''),
   pinned: z.boolean().default(false),
   categoria: z.enum(CATEGORIAS_AVISO).default('geral'),
+  publicarEm: z.iso.datetime().nullable().default(null),
 });
 
 // Atualização parcial: só o que vier é alterado (SEM defaults — senão um PATCH
@@ -44,6 +52,7 @@ export const atualizarAvisoSchema = z
     body: z.string().trim().max(5000),
     pinned: z.boolean(),
     categoria: z.enum(CATEGORIAS_AVISO),
+    publicarEm: z.iso.datetime().nullable(),
   })
   .partial();
 

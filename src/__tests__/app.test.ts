@@ -395,6 +395,49 @@ describe('Avisos', () => {
     expect(anexo.body.anexos[0].nome).toBe('confra-2026.jpeg');
   });
 
+  it('agendado: some do público até a hora, aparece para a gestão; tirar do agendamento publica', async () => {
+    const token = await loginAdmin();
+    const auth = { Authorization: `Bearer ${token}` };
+    const amanha = new Date(Date.now() + 86400000).toISOString();
+    const ag = await request(app).post('/api/avisos').set(auth).send({ title: 'Recesso (agendado)', publicarEm: amanha });
+    expect(ag.status).toBe(201);
+    expect(ag.body.publicarEm).toBe(amanha);
+    const titulos = (r: { body: { title: string }[] }) => r.body.map((a) => a.title);
+
+    expect(titulos(await request(app).get('/api/avisos'))).not.toContain('Recesso (agendado)');
+    expect((await request(app).get('/api/avisos/todos')).status).toBe(401);
+    expect(titulos(await request(app).get('/api/avisos/todos').set(auth))).toContain('Recesso (agendado)');
+
+    const ontem = new Date(Date.now() - 86400000).toISOString();
+    const passado = await request(app).post('/api/avisos').set(auth).send({ title: 'Data no passado', publicarEm: ontem });
+    expect(passado.status).toBe(201);
+    expect(titulos(await request(app).get('/api/avisos'))).toContain('Data no passado'); // passou = publicado
+
+    const formatoRuim = await request(app).post('/api/avisos').set(auth).send({ title: 'X', publicarEm: '05/12/2030 08:00' });
+    expect(formatoRuim.status).toBe(422);
+
+    await request(app).put(`/api/avisos/${ag.body.id}`).set(auth).send({ publicarEm: new Date().toISOString() });
+    expect(titulos(await request(app).get('/api/avisos'))).toContain('Recesso (agendado)');
+
+    const trilha = (await request(app).get('/api/auditoria').set(auth)).body;
+    expect(trilha.some((r: { acao: string; detalhe: string }) => r.acao === 'agendou' && r.detalhe.startsWith('Recesso'))).toBe(true);
+  });
+
+  it('comunicado gravado antes do agendamento (sem publicarEm) continua publicado', async () => {
+    const { writeFileSync } = await import('node:fs');
+    const { RepositorioJson } = await import('../data/repositorioJson');
+    const dir = mkdtempSync(join(tmpdir(), 'legado-aviso-'));
+    const antigo = { id: 1, title: 'Bem vindos à nova Intranet da Seplag!', body: 'Bom dia', pinned: true, categoria: 'geral', autor: 'Administrador', anexos: [], createdBy: 1, createdAt: '2026-07-20T12:00:00.000Z' };
+    writeFileSync(join(dir, 'db.json'), JSON.stringify({ pessoas: [], departamentos: [], avisos: [antigo], grupos: [], itens: [], usuarios: [], seq: { avisos: 1 } }));
+    const legado = new RepositorioJson(join(dir, 'db.json'));
+    await legado.iniciar();
+    const { publicado } = await import('../domain/aviso');
+    const [a] = await legado.avisos.listar();
+    expect(a.publicarEm).toBeNull();
+    expect(publicado(a, Date.now())).toBe(true);
+    expect(await legado.salas.listar()).toEqual([]); // coleções novas nascem vazias
+  });
+
   it('PUT sem token é 401; id inexistente é 404', async () => {
     const semToken = await request(app).put('/api/avisos/1').send({ title: 'X' });
     expect(semToken.status).toBe(401);

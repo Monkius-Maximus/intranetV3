@@ -459,8 +459,14 @@ Cada linha tem três ações: **lápis** (editar), **pessoas** (mover/mesclar) e
 
 - **Novo comunicado**: título (obrigatório), conteúdo (**opcional** — um
   comunicado pode ser só título + cartaz), **categoria** (define a cor do card),
-  **Fixar no topo** e **anexos** ("Adicionar arquivo": PDF, Office, imagens ou
-  ZIP, até 10 MB cada). Imagens (PNG, JPG, GIF) aparecem no comunicado.
+  **Fixar no topo** (vem desligado — fixe só o que precisa ficar em destaque) e
+  **anexos** ("Adicionar arquivo": PDF, Office, imagens ou ZIP, até 10 MB
+  cada). Imagens (PNG, JPG, GIF) aparecem no comunicado.
+- **Data de publicação**: *Imediata* publica ao clicar; *Agendar* pede data e
+  hora — até lá o comunicado só aparece em **Gerenciar comunicados**, com a
+  etiqueta *AGENDADO · dd/mm às hh:mm*, e na hora marcada passa a aparecer para
+  todos sozinho (não precisa de ninguém logado nem de reiniciar nada). Para
+  antecipar, edite e escolha *Imediata*; para adiar, mude a data.
 - **Barra do editor**: negrito, itálico, lista, lista numerada e link escrevem
   uma marcação simples no texto — `**negrito**`, `*itálico*`, linhas começando
   com `- ` ou `1. `, `[texto](https://endereço)` — que vira formatação ao
@@ -725,6 +731,9 @@ em `pessoas.csv` — os mesmos filtros da tela. Um conjunto inexistente devolve
 - **Sem notificação por e-mail** (depende de SMTP corporativo — futuro).
 - **Formatação dos comunicados é leve**: negrito, itálico, listas e links. As
   imagens aparecem abaixo do texto (não no meio dele).
+- **Agendado esconde da lista, não tranca o anexo**: até a hora marcada o
+  comunicado não aparece para o público, mas quem tiver o endereço direto de um
+  anexo consegue baixá-lo. Não agende algo que seja sigiloso.
 - **Salas**: eventos recorrentes de um `.ics` ainda não são importados
   (aparecem no resumo como ignorados — recrie com "Repetir"); um evento ocupa
   um único dia; o "para quem é" informa mas não restringe quem vê o link.

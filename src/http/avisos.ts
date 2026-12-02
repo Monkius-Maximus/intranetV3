@@ -6,7 +6,7 @@ import multer from 'multer';
 import { type AuthedRequest, autenticar, exigirGestao } from '../auth';
 import { UPLOADS_DIR } from '../config';
 import type { Repositorio } from '../data/repositorio';
-import { atualizarAvisoSchema, criarAvisoSchema } from '../domain/aviso';
+import { atualizarAvisoSchema, criarAvisoSchema, publicado } from '../domain/aviso';
 import { auditar, idParam, validar } from './util';
 
 // Comunicados: leitura pública. Escrita para admin e gestor — o gestor só
@@ -68,13 +68,22 @@ export function montarAvisos(repo: Repositorio): Router {
     return true;
   }
 
+  // Público: só o que já foi publicado (os agendados aparecem sozinhos na hora
+  // marcada — a filtragem é por leitura, não há tarefa rodando).
   r.get('/', async (_req, res) => {
+    const agora = Date.now();
+    res.json((await repo.avisos.listar()).filter((a) => publicado(a, agora)));
+  });
+
+  // Gestão: inclui os agendados (tela "Gerenciar comunicados").
+  r.get('/todos', autenticar, exigirGestao, async (_req, res) => {
     res.json(await repo.avisos.listar());
   });
 
   r.post('/', autenticar, exigirGestao, validar(criarAvisoSchema), async (req: AuthedRequest, res) => {
     const aviso = await repo.avisos.criar({ ...req.body, createdBy: req.user!.sub, autor: req.user!.name ?? null });
-    await auditar(repo, req, 'publicou', 'comunicado', aviso.title);
+    const agendado = !publicado(aviso, Date.now());
+    await auditar(repo, req, agendado ? 'agendou' : 'publicou', 'comunicado', agendado ? `${aviso.title} para ${aviso.publicarEm}` : aviso.title);
     res.status(201).json(aviso);
   });
 

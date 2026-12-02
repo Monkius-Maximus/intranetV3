@@ -263,6 +263,7 @@ button {
 }
 .search {
   flex: 1;
+  min-width: 0; /* deixa a busca encolher no celular em vez de alargar a página */
   max-width: 440px;
   display: flex;
   align-items: center;
@@ -274,6 +275,7 @@ button {
 }
 .search input {
   flex: 1;
+  min-width: 0;
   border: none;
   background: none;
   font-size: 14px;
@@ -300,15 +302,6 @@ button {
 }
 .icon-btn:hover {
   background: #e8ebef;
-}
-.icon-btn .dot {
-  position: absolute;
-  top: 8px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #e5484d;
 }
 .avatar {
   border-radius: 50%;
@@ -531,6 +524,15 @@ button {
   font-weight: 700;
   color: var(--brand);
   background: var(--brand-soft);
+  padding: 3px 8px;
+  border-radius: 5px;
+  letter-spacing: 0.02em;
+}
+.tag-agendado {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 12%, #fff);
   padding: 3px 8px;
   border-radius: 5px;
   letter-spacing: 0.02em;
@@ -1210,6 +1212,25 @@ button {
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);
 }
+/* "Imediata | Agendar": rádio de verdade, com a cara do segmentado */
+.seg-pub .seg-opt {
+  position: relative;
+  cursor: pointer;
+}
+.seg-pub .seg-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg-pub .seg-opt:has(input:checked) {
+  background: var(--card);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);
+}
+.seg-pub .seg-opt:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+}
 .setores-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1594,6 +1615,8 @@ button {
 }
 .salas-data {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: baseline;
   gap: 12px;
   padding: 9px 18px;
@@ -1945,8 +1968,9 @@ button {
   .nav-item span:not(.ico),
   .nav-group-label,
   .sidebar-foot .meta,
-  .sidebar-foot .chip-logout {
-    display: none;
+  .sidebar-foot .trocar-senha,
+  .sidebar-foot .user-chip > .avatar {
+    display: none; /* fica só o "Sair" — sem ele, o admin não sai no celular */
   }
   .nav-item {
     justify-content: center;
@@ -1955,6 +1979,13 @@ button {
   .topbar {
     padding-left: 16px;
     padding-right: 16px;
+  }
+  .topbar {
+    gap: 10px;
+  }
+  .topbar .btn-entrar .rot,
+  .btn-login-side .rot {
+    display: none;
   }
   .tiles {
     grid-template-columns: repeat(2, 1fr);

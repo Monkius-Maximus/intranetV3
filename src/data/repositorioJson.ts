@@ -17,7 +17,7 @@ import type {
 import { EmUso, Invalido, JaExiste, NaoEncontrado } from '../domain/erros';
 import { type DadosNovaSala, type PatchSala, type Reserva, type Sala, conflitoDe } from '../domain/sala';
 import { AUDITORIA_MAXIMO, type RegistroAuditoria } from '../domain/auditoria';
-import type { Anexo, Aviso, DadosNovoAviso, PatchAviso } from '../domain/aviso';
+import { type Anexo, type Aviso, type DadosNovoAviso, type PatchAviso, dataDePublicacao } from '../domain/aviso';
 import type { DadosNovoSetor, Departamento, PatchSetor } from '../domain/departamento';
 import type { DadosNovoEvento, Evento, PatchEvento } from '../domain/evento';
 import type { DadosNovoGrupo, DadosNovoItem, GrupoComItens, GrupoMenu, ItemMenu } from '../domain/navegacao';
@@ -97,7 +97,10 @@ export class RepositorioJson implements Repositorio {
     this.doc.salas ??= [];
     this.doc.reservas ??= [];
     this.doc.auditoria ??= [];
-    for (const a of this.doc.avisos) a.anexos ??= [];
+    for (const a of this.doc.avisos) {
+      a.anexos ??= [];
+      a.publicarEm ??= null; // comunicados anteriores ao agendamento: publicados ao criar
+    }
     // Bancos anteriores ao multi-setor não têm pessoas[].setores: deriva do
     // caminho (SECOGE/NSI -> ['SECOGE','NSI']); depois só normaliza.
     for (const p of this.doc.pessoas) {
@@ -492,7 +495,7 @@ export class RepositorioJson implements Repositorio {
   avisos: RepoAvisos = {
     listar: async () =>
       [...this.doc.avisos].sort(
-        (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt),
+        (a, b) => Number(b.pinned) - Number(a.pinned) || dataDePublicacao(b).localeCompare(dataDePublicacao(a)),
       ),
     obter: async (id) => this.doc.avisos.find((x) => x.id === id),
     criar: async (dados: DadosNovoAviso & { createdBy: number | null; autor: string | null }) => {
@@ -506,6 +509,7 @@ export class RepositorioJson implements Repositorio {
         anexos: [],
         createdBy: dados.createdBy,
         createdAt: new Date().toISOString(),
+        publicarEm: dados.publicarEm,
       };
       this.doc.avisos.push(a);
       await this.persistir();

@@ -47,14 +47,14 @@ export async function renderPessoas(el, ctx, { manage = false } = {}) {
   ctx.buscaInicial = '';
 
   el.innerHTML = `
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:20px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:20px">
       <div>
         <h1 class="page-title">${gestao ? 'Pessoas' : 'Ramais'}</h1>
         <p class="page-sub" style="margin:4px 0 0">${
           gestao ? 'Diretório de servidores — cadastro, setores e aniversários' : 'Diretório de servidores, setores e ramais'
         }</p>
       </div>
-      <div style="display:flex;gap:10px">
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
         ${ctx.usuario ? `<button class="btn btn-ghost exportar">${ico('download', { size: 18 })} Excel</button>` : ''}
         ${ctx.usuario ? `<button class="btn btn-ghost exportar-csv" title="Extração em CSV — abre no Excel e serve de auditoria">${ico('download', { size: 18 })} CSV</button>` : ''}
         ${ctx.admin ? `<button class="btn btn-ghost gerir-setores">${ico('apartment', { size: 18 })} Setores</button>` : ''}
